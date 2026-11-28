@@ -99,6 +99,19 @@ pub fn surface_url(key: &TabKey, project_id: Option<&str>) -> String {
     }
 }
 
+/// The chrome home of one surface: the page its section returns to when its last tab closes.
+///
+/// A free note lands on the notes list and a free repo on the repos list, so a close stays in the
+/// section the user was reading. Every other surface — a project, a task list, and any note or repo
+/// attached to a project — lands on the projects home.
+pub fn chrome_home(key: &TabKey, project_id: Option<&str>) -> &'static str {
+    match (key, project_id.filter(|project| !project.is_empty())) {
+        (TabKey::Note { .. }, None) => "/notes",
+        (TabKey::Repo { .. }, None) => "/repos",
+        _ => "/",
+    }
+}
+
 /// The only URL writer: one `replace` navigation, so no history entry is created
 /// (decisions 11 and 21).
 pub fn write_active_url(writer: &impl Fn(&str, NavigateOptions), url: &str) {

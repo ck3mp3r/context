@@ -454,15 +454,29 @@ impl Tabs {
 
     /// Close a tab, cascade a project's children, and move `active` in one update.
     ///
-    /// A closed active tab hands focus to the next surviving tab in the cycle ring, so the close
-    /// never leaves every tab hidden. The last close leaves no active tab: that is chrome home.
+    /// A closed active project tab hands focus to the next surviving tab in the cycle ring. A
+    /// closed active child surface hands focus to the next surviving tab of its own section
+    /// instead — a free note to a free note, a free repo to a free repo, a tab attached to a
+    /// project to a tab of that same project, and a parentless task list to a parentless task
+    /// list — so a close never jumps to another section. When that section empties, an attached
+    /// child hands focus to its open project tab and every other child leaves no active tab. The
+    /// last close leaves no active tab: that is chrome home.
     pub fn close(&mut self, id: TabId) -> CloseOutcome {
         let closing = self.closing_set(id);
         if closing.is_empty() {
             return CloseOutcome::NotOpen;
         }
         let active = match self.active {
-            Some(active) if closing.contains(&active) => self.survivor_after(&closing),
+            Some(active) if closing.contains(&active) => {
+                let project_close = self
+                    .tab(id)
+                    .is_some_and(|tab| tab.key().kind() == TabRouteKind::Project);
+                if project_close {
+                    self.survivor_after(&closing)
+                } else {
+                    self.survivor_in_section(id, &closing)
+                }
+            }
             active => active,
         };
         self.tabs.retain(|tab| !closing.contains(&tab.id));
@@ -580,9 +594,7 @@ impl Tabs {
             parentless: self
                 .tabs
                 .iter()
-                .filter(|tab| {
-                    tab.parent_project().is_none() && !is_free_note(tab) && !is_free_repo(tab)
-                })
+                .filter(|tab| is_parentless(tab))
                 .map(Tab::id)
                 .collect(),
             children: match active_project.as_deref() {
@@ -620,6 +632,9 @@ impl Tabs {
 
     /// The first tab after the active one in the ring that survives the close, wrapping around.
     /// `None` when every tab closes: the last close.
+    ///
+    /// This is the project-close rule. The ring stays the cycle order, so a project close and
+    /// Ctrl+Tab agree; a child-surface close takes its own section instead.
     fn survivor_after(&self, closing: &[TabId]) -> Option<TabId> {
         let ring = self.cycle_sequence();
         let start = ring.iter().position(|id| Some(*id) == self.active)?;
@@ -630,6 +645,63 @@ impl Tabs {
             .find(|id| !closing.contains(id))
             .copied()
     }
+
+    /// The first tab after `closed` in its own section that survives the close, wrapping within
+    /// that section.
+    ///
+    /// A child-surface close stays in the section the user was reading: a free note focuses a free
+    /// note, a free repo focuses a free repo, a tab attached to a project focuses a tab of that
+    /// project, and a parentless task list focuses a parentless task list. When the section empties,
+    /// an attached child falls back to its open project tab and every other child leaves no active
+    /// tab.
+    fn survivor_in_section(&self, closed: TabId, closing: &[TabId]) -> Option<TabId> {
+        let tab = self.tab(closed)?;
+        let section: Vec<TabId> = self
+            .tabs
+            .iter()
+            .filter(|candidate| in_same_section(tab, candidate))
+            .map(Tab::id)
+            .collect();
+        let start = section.iter().position(|id| *id == closed)?;
+        section
+            .iter()
+            .cycle()
+            .skip(start + 1)
+            .take(section.len())
+            .find(|id| !closing.contains(id))
+            .copied()
+            .or_else(|| self.section_project_tab(tab, closing))
+    }
+
+    /// The open project tab of `tab`'s project, when the tab is attached to one and the tab
+    /// survives the close.
+    fn section_project_tab(&self, tab: &Tab, closing: &[TabId]) -> Option<TabId> {
+        let project = tab.parent_project()?;
+        self.project_tab(project).filter(|id| !closing.contains(id))
+    }
+}
+
+/// Whether `candidate` shares `closed`'s section: the same bar or row of the strip.
+///
+/// The notes bar, the repos bar, one project's child row, and the parentless row are the sections a
+/// child close moves within. A project tab is its own section and matches nothing here.
+fn in_same_section(closed: &Tab, candidate: &Tab) -> bool {
+    if is_free_note(closed) {
+        return is_free_note(candidate);
+    }
+    if is_free_repo(closed) {
+        return is_free_repo(candidate);
+    }
+    match closed.parent_project() {
+        Some(project) => is_child_of(candidate, project),
+        None => is_parentless(candidate),
+    }
+}
+
+/// Whether `tab` belongs in the parentless row: it names no project and it is no free note or free
+/// repo, so a task list is its only member today.
+fn is_parentless(tab: &Tab) -> bool {
+    tab.parent_project().is_none() && !is_free_note(tab) && !is_free_repo(tab)
 }
 
 /// Whether `tab` is attached to `project_id`, which is what row 2 holds.

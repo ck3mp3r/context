@@ -14,8 +14,8 @@ use crate::pages::{Notes, Projects, Repos, Settings, Skills};
 use crate::sync_status::SyncIndicator as SyncState;
 use crate::tabs::{
     TabContainer, TabKey, TabRegistry, TabStrip, TabTitles, adopt_owned_url, boot_surface,
-    finish_boot, restore_or_boot, route_kind, start_keyboard, start_session_persistence,
-    start_window_title, surface_url, write_owned_url,
+    chrome_home, finish_boot, restore_or_boot, route_kind, start_keyboard,
+    start_session_persistence, start_window_title, surface_url, write_owned_url,
 };
 use crate::theme::{CatppuccinTheme, apply_theme, load_theme_from_storage};
 use crate::websocket::{WebSocketProvider, use_websocket_connection, use_websocket_updates};
@@ -172,26 +172,31 @@ fn NavAndContent(catppuccin_theme: RwSignal<CatppuccinTheme>) -> impl IntoView {
     // and 21). Nothing here reads the address bar, so a mutation the app did not make cannot move
     // the active tab.
     //
-    // An empty strip names no surface, so the last close writes chrome home. A strip that is merely
-    // deactivated names no surface either, but it is not empty: chrome navigation keeps every tab, so
-    // that transition writes nothing and the user stays on the chrome view they chose.
+    // No active tab names no surface. A close that leaves no focus writes the home of the section it
+    // closed: the notes list for a free note, the repos list for a free repo, and the projects home
+    // for every other tab, whether the strip emptied or still holds another section's tabs. Chrome
+    // navigation clears focus too, but it keeps every tab and the registry's focus-lost flag stays
+    // clear, so that transition writes nothing and the user stays on the chrome view they chose.
     //
     // The URL the app owns starts as the boot URL, read once (decision 11), so a restore writes no
     // navigation and cannot overwrite a deep link (decision 14).
     let url_writer = use_navigate();
     let mut had_active = false;
+    let mut closed_home = "/";
     Effect::new(move |_| {
         let Some(key) = tabs.active_key() else {
             if had_active {
                 had_active = false;
-                if tabs.is_empty() {
-                    write_owned_url(&url_writer, &owned, "/");
+                if tabs.is_empty() || tabs.focus_lost() {
+                    write_owned_url(&url_writer, &owned, closed_home);
                 }
             }
             return;
         };
         had_active = true;
-        let url = surface_url(&key, tabs.active_project().as_deref());
+        let project = tabs.active_project();
+        closed_home = chrome_home(&key, project.as_deref());
+        let url = surface_url(&key, project.as_deref());
         write_owned_url(&url_writer, &owned, &url);
     });
 

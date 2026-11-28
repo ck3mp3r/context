@@ -14,7 +14,7 @@ mod pure;
 #[path = "../src/tabs/registry.rs"]
 mod registry;
 
-use open::{focus_or_open, open_card, open_surface, surface_url, write_active_url};
+use open::{chrome_home, focus_or_open, open_card, open_surface, surface_url, write_active_url};
 use pure::{CloseOutcome, StripRows, Tab, TabId, TabKey, TabRouteKind, Tabs};
 use registry::TabRegistry;
 
@@ -227,12 +227,135 @@ fn closing_the_active_tab_focuses_the_next_survivor_in_the_ring() {
 }
 
 #[test]
-fn closing_the_active_tab_wraps_to_the_first_survivor() {
+fn closing_the_active_child_focuses_its_section_sibling() {
     let mut state = fixture();
     state.tabs.activate(state.p2_task);
 
     state.tabs.close(state.p2_task);
-    assert_eq!(state.tabs.active(), Some(state.p1));
+    assert_eq!(
+        state.tabs.active(),
+        Some(state.p2_repo),
+        "the close wraps within p2's children, it never jumps to a project"
+    );
+}
+
+#[test]
+fn closing_the_active_task_list_focuses_the_sibling_attached_to_its_project() {
+    let mut state = fixture();
+    state.tabs.activate(state.p1_task);
+
+    state.tabs.close(state.p1_task);
+    assert_eq!(
+        state.tabs.active(),
+        Some(state.p1_task_second),
+        "the next tab attached to p1 takes focus, not a tab of another section"
+    );
+}
+
+#[test]
+fn closing_the_active_free_note_focuses_the_note_sibling_wrapping_within_the_bar() {
+    let mut tabs = Tabs::default();
+    let first = tabs.open(TabKey::note("n1"));
+    let second = tabs.open(TabKey::note("n2"));
+
+    tabs.close(second);
+    assert_eq!(
+        tabs.active(),
+        Some(first),
+        "the last note of the bar wraps to the first note of the bar"
+    );
+}
+
+#[test]
+fn closing_the_only_free_note_leaves_no_active_tab() {
+    let mut state = fixture();
+    state.tabs.activate(state.free_note);
+
+    let outcome = state.tabs.close(state.free_note);
+    assert_eq!(
+        outcome,
+        CloseOutcome::Closed {
+            ids: vec![state.free_note],
+            active: None
+        }
+    );
+    assert_eq!(
+        state.tabs.active(),
+        None,
+        "an empty notes bar leaves no active tab while other tabs stay open"
+    );
+    assert!(!state.tabs.is_empty(), "the other sections stay open");
+}
+
+#[test]
+fn closing_the_active_free_repo_focuses_the_repo_sibling() {
+    let mut tabs = Tabs::default();
+    let first = tabs.open(TabKey::repo("r1"));
+    let second = tabs.open(TabKey::repo("r2"));
+
+    tabs.close(second);
+    assert_eq!(
+        tabs.active(),
+        Some(first),
+        "the repos bar wraps within itself"
+    );
+}
+
+#[test]
+fn closing_the_last_child_of_a_project_focuses_the_project_tab() {
+    let mut tabs = Tabs::default();
+    let project = tabs.open(TabKey::project("p1"));
+    let note = tabs.open_in(TabKey::note("n1"), "p1");
+
+    tabs.close(note);
+    assert_eq!(
+        tabs.active(),
+        Some(project),
+        "an emptied child row falls back to its own project"
+    );
+}
+
+#[test]
+fn closing_the_last_child_of_a_project_without_its_tab_leaves_no_active_tab() {
+    let mut tabs = Tabs::default();
+    let orphan = tabs.open_in(TabKey::task_list("t9"), "p9");
+
+    tabs.close(orphan);
+    assert_eq!(
+        tabs.active(),
+        None,
+        "no sibling and no project tab means chrome home"
+    );
+    assert!(tabs.is_empty());
+}
+
+#[test]
+fn closing_the_active_parentless_task_list_focuses_the_parentless_sibling() {
+    let mut tabs = Tabs::default();
+    let first = tabs.open(TabKey::task_list("t1"));
+    let second = tabs.open(TabKey::task_list("t2"));
+
+    tabs.close(second);
+    assert_eq!(
+        tabs.active(),
+        Some(first),
+        "the parentless row wraps within itself"
+    );
+}
+
+#[test]
+fn closing_the_active_project_wraps_to_the_first_project() {
+    let mut tabs = Tabs::default();
+    let first = tabs.open(TabKey::project("p1"));
+    let second = tabs.open(TabKey::project("p2"));
+
+    tabs.activate(second);
+    tabs.close(second);
+    assert_eq!(
+        tabs.active(),
+        Some(first),
+        "a project close keeps the ring rule and wraps to the first project"
+    );
 }
 
 #[test]
@@ -718,6 +841,53 @@ fn the_registry_close_cascades_and_moves_active_in_one_update() {
     );
     assert_eq!(registry.len(), 1);
     assert_eq!(registry.active(), Some(other));
+}
+
+#[test]
+fn the_registry_records_a_close_that_clears_focus() {
+    let registry = TabRegistry::new();
+    let note = registry.open(TabKey::note("n1"));
+    let project = registry.open(TabKey::project("p1"));
+    registry.activate(note);
+
+    registry.close(note);
+    assert_eq!(
+        registry.active(),
+        None,
+        "the emptied notes bar leaves no focused tab"
+    );
+    assert!(registry.focus_lost(), "the close records the focus loss");
+    assert!(!registry.is_empty(), "the project tab stays open");
+
+    registry.activate(project);
+    assert!(!registry.focus_lost(), "taking focus clears the flag");
+}
+
+#[test]
+fn the_registry_does_not_record_chrome_navigation_as_a_close() {
+    let registry = TabRegistry::new();
+    registry.open(TabKey::note("n1"));
+
+    assert!(registry.deactivate());
+    assert_eq!(registry.active(), None);
+    assert!(
+        !registry.focus_lost(),
+        "chrome navigation clears focus without closing, so it writes no section home"
+    );
+}
+
+#[test]
+fn the_registry_records_no_focus_loss_when_a_close_hands_focus_on() {
+    let registry = TabRegistry::new();
+    let first = registry.open(TabKey::project("p1"));
+    let second = registry.open(TabKey::project("p2"));
+
+    registry.close(second);
+    assert_eq!(registry.active(), Some(first));
+    assert!(
+        !registry.focus_lost(),
+        "a close that focuses a survivor writes that survivor's URL"
+    );
 }
 
 #[test]
@@ -1230,6 +1400,71 @@ fn surface_url_names_the_surface_and_its_project_only() {
 }
 
 #[test]
+fn chrome_home_names_the_list_of_a_free_notes_or_repos_bar() {
+    let state = fixture();
+    let home = |id: TabId| {
+        let tab = state.tabs.tab(id).expect("the fixture opens this tab");
+        chrome_home(tab.key(), tab.parent_project())
+    };
+
+    assert_eq!(
+        home(state.free_note),
+        "/notes",
+        "a note that names no project returns to the notes list"
+    );
+    assert_eq!(
+        home(state.free_repo),
+        "/repos",
+        "a repo that names no project returns to the repos list"
+    );
+}
+
+#[test]
+fn chrome_home_names_the_projects_home_for_every_other_surface() {
+    let state = fixture();
+    let home = |id: TabId| {
+        let tab = state.tabs.tab(id).expect("the fixture opens this tab");
+        chrome_home(tab.key(), tab.parent_project())
+    };
+
+    assert_eq!(
+        home(state.p1),
+        "/",
+        "a project tab returns to the projects home"
+    );
+    assert_eq!(
+        home(state.p1_task),
+        "/",
+        "a task list attached to a project returns to the projects home"
+    );
+    assert_eq!(
+        home(state.p1_note),
+        "/",
+        "a note attached to a project returns to the projects home"
+    );
+    assert_eq!(
+        home(state.p2_repo),
+        "/",
+        "a repo attached to a project returns to the projects home"
+    );
+}
+
+#[test]
+fn chrome_home_names_the_projects_home_for_a_parentless_task_list() {
+    assert_eq!(
+        chrome_home(&TabKey::task_list("t1"), None),
+        "/",
+        "a task list has no list of its own to return to"
+    );
+}
+
+#[test]
+fn chrome_home_reads_an_empty_project_as_no_project() {
+    assert_eq!(chrome_home(&TabKey::note("n1"), Some("")), "/notes");
+    assert_eq!(chrome_home(&TabKey::repo("r1"), Some("")), "/repos");
+}
+
+#[test]
 fn write_active_url_writes_once_with_replace() {
     let seen: RefCell<Vec<(String, bool)>> = RefCell::new(Vec::new());
 
@@ -1291,29 +1526,32 @@ fn every_close_leaves_the_active_tab_mounted_and_rendered() {
     tabs.activate(second);
 
     let mut closed = Vec::new();
-    while let Some(id) = tabs.active() {
+    while let Some(id) = tabs
+        .active()
+        .or_else(|| tabs.cycle_sequence().first().copied())
+    {
         tabs.close(id);
+        assert!(!closed.contains(&id), "a close never repeats a tab");
         closed.push(id);
 
         let rows = tabs.strip_rows();
-        match tabs.active() {
-            Some(active) => {
-                assert_ne!(active, id, "a close never keeps the tab it removed");
-                assert!(
-                    tabs.is_mounted(active),
-                    "the close activated an unmounted tab: {active:?}"
-                );
-                assert!(
-                    rows.contains(active),
-                    "the close activated a tab no row renders: {active:?}"
-                );
-            }
-            None => assert!(tabs.is_empty(), "no active tab means chrome home"),
+        if let Some(active) = tabs.active() {
+            assert_ne!(active, id, "a close never keeps the tab it removed");
+            assert!(
+                tabs.is_mounted(active),
+                "the close activated an unmounted tab: {active:?}"
+            );
+            assert!(
+                rows.contains(active),
+                "the close activated a tab no row renders: {active:?}"
+            );
         }
     }
 
-    assert_eq!(closed.len(), 5, "every restored tab closed exactly once");
-    assert!(tabs.is_empty());
+    assert!(
+        tabs.is_empty(),
+        "every restored tab closed, whether by its own close or by its project's cascade"
+    );
 }
 
 #[test]
