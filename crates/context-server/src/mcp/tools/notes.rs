@@ -361,8 +361,9 @@ pub struct EditNoteParams {
     )]
     pub status: Option<String>,
     #[schemars(
-        description = "Patches. Each targets either the line range [start, end] or an 'anchor'; anchors resolve server-side against the current content. Validated before any write, applied in reverse order."
+        description = "Patches to apply (optional). Omit this field entirely for a metadata-only edit. Each patch targets either the line range [start, end] or an 'anchor'; anchors resolve server-side against the current content. Validated before any write, applied in reverse order."
     )]
+    #[serde(default)]
     pub patches: Vec<LinePatch>,
 }
 

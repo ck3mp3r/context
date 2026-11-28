@@ -421,6 +421,33 @@ async fn metadata_only_edit_without_an_etag_succeeds() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn metadata_only_edit_without_a_patches_field_succeeds() {
+    let (db, tools) = setup_tools().await;
+    let note_id = create_note(&db, NINE_LINES).await;
+
+    let params: EditNoteParams = serde_json::from_value(json!({
+        "note_id": note_id.clone(),
+        "title": "Renamed",
+        "status": "archived",
+    }))
+    .expect("a payload without the patches field must deserialize");
+
+    assert!(
+        params.patches.is_empty(),
+        "omitting patches must deserialize to an empty vec"
+    );
+
+    tools
+        .note_edit(Parameters(params))
+        .await
+        .expect("a metadata-only edit without the patches field must succeed");
+
+    let updated = db.notes().get(&note_id).await.expect("Get should succeed");
+    assert_eq!(updated.title, "Renamed");
+    assert_eq!(updated.status, NoteStatus::Archived);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn metadata_only_edit_succeeds_with_a_current_whole_note_etag() {
     let (db, tools) = setup_tools().await;
     let note_id = create_note(&db, NINE_LINES).await;
