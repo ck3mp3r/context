@@ -59,7 +59,7 @@ pub fn NoteCard(
             })}
 
             // Main card (FRONT) at (0, 0), size (W-8px) × (H-8px)
-            <div class="relative bg-ctp-surface0 border border-ctp-surface1 rounded-lg p-4 hover:border-ctp-blue transition-colors flex flex-col"
+            <div class="relative bg-ctp-surface0 border border-ctp-surface1 rounded-lg p-4 hover:border-ctp-blue transition-colors flex flex-col min-h-96"
                  style={if has_subnotes { "z-index: 2; width: calc(100% - 8px); height: calc(100% - 8px);" } else { "z-index: 2; width: 100%; height: 100%;" }}>
             <a
                 href=href
@@ -80,7 +80,7 @@ pub fn NoteCard(
                     }
                 }
 
-                class="flex flex-col h-full"
+                class="flex flex-col flex-1"
             >
                 <div class="flex items-start gap-2 mb-2">
                     <div class="flex-shrink-0">
