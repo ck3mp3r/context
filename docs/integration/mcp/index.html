@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="x-ua-compatible" content="ie=edge">
+<meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+
+  <link rel="preload" as="font" href="https://ck3mp3r.github.io/context/fonts/vendor/jost/jost-v4-latin-regular.woff2" type="font/woff2" crossorigin>
+  <link rel="preload" as="font" href="https://ck3mp3r.github.io/context/fonts/vendor/jost/jost-v4-latin-700.woff2"  type="font/woff2" crossorigin>
+
+
+<link rel="stylesheet" href="https://ck3mp3r.github.io/context/main.css">
+
+
+
+  
+  
+    
+  
+
+  
+  
+    
+    
+  
+  
+  
+    
+  
+  
+  
+  
+    
+  
+  
+  
+
+
+  <meta name="robots" content="index, follow">
+  <meta name="googlebot" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+  <meta name="bingbot" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+
+
+	
+
+
+	
+
+<title>MCP | c5t</title>
+<meta name="description" content="Connect an AI agent to c5t over MCP, and read the tool surface.">
+<link rel="canonical" href="https://ck3mp3r.github.io/context/docs/integration/mcp/">
+
+
+
+
+
+
+
+
+
+
+<script type="application/ld+json">
+  {
+    "@context": "http://schema.org",
+    "@type": "BreadcrumbList",
+    
+      
+      
+        
+        
+        
+        
+        
+        
+        
+        
+          {
+            "@type": "ListItem",
+            "position":  1 ,
+            "name": "Home",
+            "item": "https://ck3mp3r.github.io/context/"
+          },
+          
+          
+          {
+            "@type": "ListItem",
+            "position":  2 ,
+            "name": "Docs",
+            "item": "https://ck3mp3r.github.io/context/docs/"
+          },
+        
+      
+        
+        
+        
+        
+        
+        
+        
+        
+          
+          
+          {
+            "@type": "ListItem",
+            "position":  3 ,
+            "name": "Integration",
+            "item": "https://ck3mp3r.github.io/context/docs/integration/"
+          },
+        
+      
+        
+        
+        
+        
+        
+        
+        
+        
+          
+          
+          {
+            "@type": "ListItem",
+            "position":  4 ,
+            "name": "Mcp",
+            "item": "https://ck3mp3r.github.io/context/docs/integration/mcp/"
+          },
+        
+      
+    
+  }
+</script>
+
+
+
+
+
+
+  <meta name="theme-color" content="#fff">
+  <link rel="apple-touch-icon" sizes="180x180" href="https://ck3mp3r.github.io/context/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="https://ck3mp3r.github.io/context/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="https://ck3mp3r.github.io/context/favicon-16x16.png">
+  
+    <link rel="manifest" href="https://ck3mp3r.github.io/context/site.webmanifest" crossorigin>
+  
+
+
+  
+
+</head>
+
+  
+
+<body class="docs single">
+  
+  
+  
+  
+<div class="header-bar fixed-top"></div>
+<header class="navbar fixed-top navbar-expand-md navbar-light">
+	<div class="container">
+		<input class="menu-btn order-0" type="checkbox" id="menu-btn">
+		<label class="menu-icon d-md-none" for="menu-btn"><span class="navicon"></span></label>
+		<a class="navbar-brand order-1 order-md-0 me-auto" href="https://ck3mp3r.github.io/context/">c5t</a>
+		<button id="mode" class="btn btn-link order-2 order-md-4" type="button" aria-label="Toggle mode">
+			<span class="toggle-dark"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-moon"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg></span>
+			<span class="toggle-light"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-sun"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg></span>
+		</button>
+		<ul class="navbar-nav fork-me order-3 order-md-5">
+			
+				
+					<li class="nav-item">
+						<a class="nav-link" href="https://github.com/ck3mp3r/context"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-github"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"></path></svg><span class="ms-2 visually-hidden">GitHub</span></a>
+					</li>
+				
+			
+		</ul>
+		<div class="collapse navbar-collapse order-4 order-md-1">
+			<ul class="navbar-nav main-nav me-auto order-5 order-md-2">
+				
+					
+				
+				
+				
+					
+						<li class="nav-item docs active">
+							<a class="nav-link" href="https://ck3mp3r.github.io/context/docs/getting-started/install/">Docs</a>
+						</li>
+					
+						<li class="nav-item">
+							<a class="nav-link" href="https://ck3mp3r.github.io/context/development/setup/">Development</a>
+						</li>
+					
+				
+			</ul>
+			<div class="break order-6 d-md-none"></div>
+			
+				<form class="navbar-form flex-grow-1 order-7 order-md-3">
+					<input id="userinput" class="form-control is-search" type="search" placeholder="Search docs..."
+						aria-label="Search docs..." autocomplete="off">
+					<div id="suggestions" class="shadow bg-white rounded"></div>
+				</form>
+			
+		</div>
+	</div>
+</header>
+
+
+
+  
+<div class="wrap container" role="document">
+  <div class="content">
+    <div class="row flex-xl-nowrap">
+	  
+<div class="col-lg-5 col-xl-4 docs-sidebar">
+	<nav class="docs-links" aria-label="Main navigation">
+			
+			
+			
+			
+					
+					
+					
+							<h3>Getting Started</h3>
+							<ul class="list-unstyled">
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/getting-started/install/">Install</a></li>
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/getting-started/quick-start/">Quick Start</a></li>
+							
+					</ul>
+					
+					
+					
+					
+							<h3>Usage</h3>
+							<ul class="list-unstyled">
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/usage/cli/">CLI</a></li>
+							
+					</ul>
+					
+					
+					
+					
+							<h3>Integration</h3>
+							<ul class="list-unstyled">
+							                           
+									<li><a class="docs-link active" href="https://ck3mp3r.github.io/context/docs/integration/mcp/">MCP</a></li>
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/integration/rest-api/">REST API</a></li>
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/integration/sync/">Sync</a></li>
+							
+					</ul>
+					
+					
+					
+					
+							<h3>Reference</h3>
+							<ul class="list-unstyled">
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/reference/data-model/">Data model</a></li>
+							
+					</ul>
+					
+					
+					
+					
+							<h3>Desktop app</h3>
+							<ul class="list-unstyled">
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/app/macos/">macOS app</a></li>
+							
+					</ul>
+					
+					
+					
+					
+							<h3>Other ways to install</h3>
+							<ul class="list-unstyled">
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/other-install/cli/">Install the CLI</a></li>
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/other-install/source/">Build from source</a></li>
+							
+					</ul>
+					
+					
+			
+	</nav>
+</div>
+
+	  
+  
+  <nav class="docs-toc d-none d-xl-block col-xl-3" aria-label="Secondary navigation">
+  	<div class="page-links">
+  			<h3>On this page</h3>
+  			<nav id="TableOfContents">
+  					<ul>
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/integration/mcp/#connect-a-client">Connect a client</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/integration/mcp/#identifiers">Identifiers</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/integration/mcp/#tools">Tools</a></li>
+  							
+  									<ul>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/docs/integration/mcp/#projects-6">Projects (6)</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/docs/integration/mcp/#repositories-6">Repositories (6)</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/docs/integration/mcp/#task-lists-7">Task lists (7)</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/docs/integration/mcp/#tasks-7">Tasks (7)</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/docs/integration/mcp/#notes-6">Notes (6)</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/docs/integration/mcp/#skills-4">Skills (4)</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/docs/integration/mcp/#sync-1">Sync (1)</a></li>
+  											
+  									</ul>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/integration/mcp/#tags">Tags</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/integration/mcp/#note-size-limits">Note size limits</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/integration/mcp/#skills">Skills</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/integration/mcp/#what-s-next">What&#x27;s next?</a></li>
+  							
+  							
+  					</ul>
+  			</nav>
+  	</div>
+  </nav>
+  
+
+      <main class="docs-content col-lg-11 col-xl-9">
+        <h1>MCP</h1>
+        
+        <p>The c5t MCP server runs inside the API server, so one process serves the Web
+UI, the REST API, and the MCP endpoint:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> api</span></span></code></pre><table><thead><tr><th>Surface</th><th>Address</th></tr></thead><tbody>
+<tr><td>MCP endpoint</td><td><code>http://localhost:3737/mcp</code></td></tr>
+<tr><td>REST API</td><td><code>http://localhost:3737/api/v1/*</code></td></tr>
+<tr><td>Web UI</td><td><code>http://localhost:3737/</code></td></tr>
+<tr><td>WebSocket</td><td><code>ws://localhost:3737/ws</code></td></tr>
+</tbody></table>
+<p>The transport is Streamable HTTP with SSE. The client must support remote MCP
+servers.</p>
+<h2 id="connect-a-client">Connect a client</h2>
+<p>The endpoint is a remote MCP server. An OpenCode entry in
+<code>~/.config/opencode/opencode.json</code> looks like this:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="json"><span class="giallo-l"><span style="color: #9399B2;">{</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">  &quot;</span><span style="color: #89B4FA;">mcp</span><span style="color: #9399B2;">&quot;: {</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">    &quot;</span><span style="color: #89B4FA;">c5t</span><span style="color: #9399B2;">&quot;: {</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">      &quot;</span><span style="color: #89B4FA;">enabled</span><span style="color: #9399B2;">&quot;:</span><span style="color: #FAB387;"> true</span><span style="color: #9399B2;">,</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">      &quot;</span><span style="color: #89B4FA;">type</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;"> &quot;remote&quot;</span><span style="color: #9399B2;">,</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">      &quot;</span><span style="color: #89B4FA;">url</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;"> &quot;http://localhost:3737/mcp&quot;</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">    }</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">  }</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">}</span></span></code></pre>
+<p>Three rules:</p>
+<ul>
+<li>Start <code>c5t api</code> before the client connects. A client that starts first finds no
+endpoint and reports a failed handshake.</li>
+<li>Use <code>http://0.0.0.0:3737/mcp</code> when the client runs on another machine.</li>
+<li>Use port 3738 to reach a debug build. Port 3737 is the release build and holds
+your real data; port 3738 is the development database. A client that needs both
+keeps two entries with different names.</li>
+</ul>
+<h2 id="identifiers">Identifiers</h2>
+<p>Every entity carries an 8-character lowercase hex ID, such as <code>a1b2c3d4</code>. Read
+an ID from the Web UI copy icon, from <code>--json</code> output on the CLI, or from the
+<code>id</code> field of any MCP response.</p>
+<h2 id="tools">Tools</h2>
+<p>The server exposes 37 tools in seven groups.</p>
+<h3 id="projects-6">Projects (6)</h3>
+<ul>
+<li><code>project_list</code> — list projects with pagination and sorting</li>
+<li><code>project_get</code> — get a project by ID</li>
+<li><code>project_create</code> — create a project</li>
+<li><code>project_update</code> — update a project</li>
+<li><code>project_delete</code> — delete a project (soft delete)</li>
+<li><code>project_restore</code> — restore a soft-deleted project</li>
+</ul>
+<h3 id="repositories-6">Repositories (6)</h3>
+<ul>
+<li><code>repo_list</code> — list repositories with pagination and sorting</li>
+<li><code>repo_get</code> — get a repository by ID</li>
+<li><code>repo_create</code> — register a git repository</li>
+<li><code>repo_update</code> — update a repository</li>
+<li><code>repo_delete</code> — delete a repository (soft delete)</li>
+<li><code>repo_restore</code> — restore a soft-deleted repository</li>
+</ul>
+<h3 id="task-lists-7">Task lists (7)</h3>
+<ul>
+<li><code>task_list_list</code> — list task lists (filter by status, tags, project)</li>
+<li><code>task_list_get</code> — get a task list with its relationships</li>
+<li><code>task_list_create</code> — create a task list</li>
+<li><code>task_list_update</code> — update a task list</li>
+<li><code>task_list_delete</code> — delete a task list (soft delete)</li>
+<li><code>task_list_restore</code> — restore a soft-deleted task list</li>
+<li><code>task_list_stats_get</code> — task counts by status for one task list</li>
+</ul>
+<h3 id="tasks-7">Tasks (7)</h3>
+<ul>
+<li><code>task_list</code> — list tasks (filter by status, parent)</li>
+<li><code>task_get</code> — get a task by ID</li>
+<li><code>task_create</code> — create a task; it starts in <code>backlog</code></li>
+<li><code>task_update</code> — update title, description, priority, tags, and relationships</li>
+<li><code>task_transition</code> — transition one or more tasks to a new status</li>
+<li><code>task_delete</code> — delete a task (soft delete)</li>
+<li><code>task_restore</code> — restore a soft-deleted task</li>
+</ul>
+<h3 id="notes-6">Notes (6)</h3>
+<ul>
+<li><code>note_list</code> — list notes (filter by tags, type, and an optional FTS5 query)</li>
+<li><code>note_create</code> — create a note</li>
+<li><code>note_read</code> — read note content as TOON or JSON, optionally by line range</li>
+<li><code>note_edit</code> — update metadata, or patch the content by line range</li>
+<li><code>note_delete</code> — delete a note (soft delete)</li>
+<li><code>note_restore</code> — restore a soft-deleted note</li>
+</ul>
+<h3 id="skills-4">Skills (4)</h3>
+<ul>
+<li><code>skill_list</code> — list and search skills with FTS5</li>
+<li><code>skill_get</code> — get a skill by ID together with its attachment cache</li>
+<li><code>skill_update</code> — replace the tags and project links of a skill</li>
+<li><code>skill_restore</code> — restore a soft-deleted skill</li>
+</ul>
+<h3 id="sync-1">Sync (1)</h3>
+<ul>
+<li><code>sync</code> — <code>init</code>, <code>export</code>, <code>import</code>, and <code>status</code></li>
+</ul>
+<h2 id="tags">Tags</h2>
+<p>Tags organise rows, filter queries, and link related notes.</p>
+<p>A descriptive tag is lower case: <code>session</code>, <code>kubernetes</code>, <code>tdd</code>, <code>bugfix</code>.</p>
+<p>A reference tag links one note to another, in the form <code>type:note_id</code>:</p>
+<table><thead><tr><th>Tag</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>parent:NOTE_ID</code></td><td>this note continues that note</td></tr>
+<tr><td><code>related:NOTE_ID</code></td><td>see also that note</td></tr>
+<tr><td><code>supersedes:NOTE_ID</code></td><td>this note replaces that note</td></tr>
+<tr><td><code>obsoletes:NOTE_ID</code></td><td>this note makes that note obsolete</td></tr>
+</tbody></table>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="javascript"><span class="giallo-l"><span style="color: #9399B2;font-style: italic;">// Notes that continue note abc123ef</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">note_list</span><span>(</span><span style="color: #9399B2;">{</span><span> tags</span><span style="color: #94E2D5;">:</span><span> [</span><span style="color: #A6E3A1;">&quot;parent:abc123ef&quot;</span><span>]</span><span style="color: #9399B2;"> }</span><span>)</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;">// Notes that reference it</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">note_list</span><span>(</span><span style="color: #9399B2;">{</span><span> tags</span><span style="color: #94E2D5;">:</span><span> [</span><span style="color: #A6E3A1;">&quot;related:abc123ef&quot;</span><span>]</span><span style="color: #9399B2;"> }</span><span>)</span></span></code></pre>
+<p>Reference tags use the existing tag column, so they need no schema change and
+they are already indexed.</p>
+<h2 id="note-size-limits">Note size limits</h2>
+<p>A note that is too large overflows the agent's context window. Three limits
+apply:</p>
+<table><thead><tr><th>Limit</th><th>Size</th><th>Behaviour</th></tr></thead><tbody>
+<tr><td>Warning</td><td>10,000 characters</td><td>the write succeeds and returns a warning</td></tr>
+<tr><td>Soft maximum</td><td>50,000 characters</td><td>split the note before this size</td></tr>
+<tr><td>Hard maximum</td><td>100,000 characters</td><td>the write fails</td></tr>
+</tbody></table>
+<p>Keep a note under 10,000 characters. To hold more, split the text across notes
+and chain them with <code>parent:NOTE_ID</code>. <code>note_list</code> returns metadata only, so use
+<code>note_read</code> to fetch content.</p>
+<h2 id="skills">Skills</h2>
+<p>A skill holds a complete <code>SKILL.md</code>: YAML frontmatter plus a Markdown body.
+<code>skill_get</code> returns the whole file in the <code>content</code> field, and the agent parses
+the frontmatter itself. <code>name</code> and <code>description</code> are required in the frontmatter;
+the database indexes both of them.</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="javascript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">skill_list</span><span>(</span><span style="color: #9399B2;">{</span><span> query</span><span style="color: #94E2D5;">:</span><span style="color: #A6E3A1;"> &quot;kubernetes AND deployment&quot;</span><span style="color: #9399B2;"> }</span><span>)</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">skill_get</span><span>(</span><span style="color: #9399B2;">{</span><span> skill_id</span><span style="color: #94E2D5;">:</span><span style="color: #A6E3A1;"> &quot;skill123&quot;</span><span style="color: #9399B2;"> }</span><span>)</span></span></code></pre>
+<p><code>skill_update</code> replaces the whole tag list and the whole project link list. Read
+the skill first when you want to keep the current values.</p>
+<h2 id="what-s-next">What's next?</h2>
+<ul>
+<li><a href="https://ck3mp3r.github.io/context/docs/integration/rest-api/">REST API</a> — the same operations over HTTP.</li>
+<li><a href="https://ck3mp3r.github.io/context/docs/integration/sync/">Sync</a> — move the store between machines.</li>
+<li><a href="https://ck3mp3r.github.io/context/docs/usage/cli/">CLI</a> — the same operations from a terminal.</li>
+</ul>
+
+        
+        
+<div class="docs-navigation d-flex justify-content-between">
+  
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+          
+        
+      
+        
+        
+          
+        
+      
+        
+        
+          
+        
+      
+        
+        
+          
+        
+      
+        
+        
+          
+            
+              
+              <a href="https:&#x2F;&#x2F;ck3mp3r.github.io&#x2F;context&#x2F;docs&#x2F;usage&#x2F;cli&#x2F;">
+                <div class="card my-1">
+                  <div class="card-body py-2">
+                    &larr; CLI
+                  </div>
+                </div>
+              </a>
+            
+            
+            
+          
+        
+      
+        
+        
+          
+        
+      
+    
+  
+
+  
+  
+  
+  
+  
+    
+    
+    
+      
+      
+        
+      
+    
+      
+      
+        
+      
+    
+      
+      
+        
+      
+    
+      
+      
+        
+          
+          
+          <a class="ms-auto" href="https:&#x2F;&#x2F;ck3mp3r.github.io&#x2F;context&#x2F;docs&#x2F;reference&#x2F;data-model&#x2F;">
+            <div class="card my-1">
+              <div class="card-body py-2">
+                Data model &rarr;
+              </div>
+            </div>
+          </a>
+          
+          
+          
+        
+      
+    
+      
+      
+        
+      
+    
+      
+      
+        
+      
+    
+  
+</div>
+
+      </main>
+    </div>
+  </div>
+</div>
+
+
+  
+    
+<footer class="footer text-muted">
+	<div class="container">
+		<div class="row">
+			<div class="col-lg-8 order-last order-lg-first">
+				<ul class="list-inline">
+					
+						<li class="list-inline-item"> </li>
+					
+				</ul>
+			</div>
+			<div class="col-lg-8 order-first order-lg-last text-lg-end">
+				<ul class="list-inline">
+					
+				</ul>
+			</div>
+		</div>
+	</div>
+</footer>
+
+  
+
+  
+<script type="text/javascript" src="https://ck3mp3r.github.io/context/js/main.js" defer></script>
+
+  <script type="text/javascript" src="https://ck3mp3r.github.io/context/plugins/elasticlunr.min.js" defer></script>
+  <script type="text/javascript" src="https://ck3mp3r.github.io/context/search_index.en.js" defer></script>
+  <script type="text/javascript" src="https://ck3mp3r.github.io/context/js/search.js" defer></script>
+
+  
+</body>
+</html>

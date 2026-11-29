@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="x-ua-compatible" content="ie=edge">
+<meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+
+  <link rel="preload" as="font" href="https://ck3mp3r.github.io/context/fonts/vendor/jost/jost-v4-latin-regular.woff2" type="font/woff2" crossorigin>
+  <link rel="preload" as="font" href="https://ck3mp3r.github.io/context/fonts/vendor/jost/jost-v4-latin-700.woff2"  type="font/woff2" crossorigin>
+
+
+<link rel="stylesheet" href="https://ck3mp3r.github.io/context/main.css">
+
+
+
+  
+  
+    
+  
+
+  
+  
+    
+    
+  
+  
+  
+    
+  
+  
+  
+  
+    
+  
+  
+  
+
+
+  <meta name="robots" content="index, follow">
+  <meta name="googlebot" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+  <meta name="bingbot" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+
+
+	
+
+
+	
+
+<title>Code coverage | c5t</title>
+<meta name="description" content="Measure line, region, and function coverage across the workspace with cargo-llvm-cov.">
+<link rel="canonical" href="https://ck3mp3r.github.io/context/development/coverage/">
+
+
+
+
+
+
+
+
+
+
+<script type="application/ld+json">
+  {
+    "@context": "http://schema.org",
+    "@type": "BreadcrumbList",
+    
+      
+      
+        
+        
+        
+        
+        
+        
+        
+        
+          {
+            "@type": "ListItem",
+            "position":  1 ,
+            "name": "Home",
+            "item": "https://ck3mp3r.github.io/context/"
+          },
+          
+          
+          {
+            "@type": "ListItem",
+            "position":  2 ,
+            "name": "Development",
+            "item": "https://ck3mp3r.github.io/context/development/"
+          },
+        
+      
+        
+        
+        
+        
+        
+        
+        
+        
+          
+          
+          {
+            "@type": "ListItem",
+            "position":  3 ,
+            "name": "Coverage",
+            "item": "https://ck3mp3r.github.io/context/development/coverage/"
+          },
+        
+      
+    
+  }
+</script>
+
+
+
+
+
+
+  <meta name="theme-color" content="#fff">
+  <link rel="apple-touch-icon" sizes="180x180" href="https://ck3mp3r.github.io/context/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="https://ck3mp3r.github.io/context/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="https://ck3mp3r.github.io/context/favicon-16x16.png">
+  
+    <link rel="manifest" href="https://ck3mp3r.github.io/context/site.webmanifest" crossorigin>
+  
+
+
+  
+
+</head>
+
+  
+
+<body class="docs single">
+  
+  
+  
+<div class="header-bar fixed-top"></div>
+<header class="navbar fixed-top navbar-expand-md navbar-light">
+	<div class="container">
+		<input class="menu-btn order-0" type="checkbox" id="menu-btn">
+		<label class="menu-icon d-md-none" for="menu-btn"><span class="navicon"></span></label>
+		<a class="navbar-brand order-1 order-md-0 me-auto" href="https://ck3mp3r.github.io/context/">c5t</a>
+		<button id="mode" class="btn btn-link order-2 order-md-4" type="button" aria-label="Toggle mode">
+			<span class="toggle-dark"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-moon"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg></span>
+			<span class="toggle-light"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-sun"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg></span>
+		</button>
+		<ul class="navbar-nav fork-me order-3 order-md-5">
+			
+				
+					<li class="nav-item">
+						<a class="nav-link" href="https://github.com/ck3mp3r/context"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-github"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"></path></svg><span class="ms-2 visually-hidden">GitHub</span></a>
+					</li>
+				
+			
+		</ul>
+		<div class="collapse navbar-collapse order-4 order-md-1">
+			<ul class="navbar-nav main-nav me-auto order-5 order-md-2">
+				
+					
+				
+				
+				
+					
+						<li class="nav-item">
+							<a class="nav-link" href="https://ck3mp3r.github.io/context/docs/getting-started/install/">Docs</a>
+						</li>
+					
+						<li class="nav-item development active">
+							<a class="nav-link" href="https://ck3mp3r.github.io/context/development/setup/">Development</a>
+						</li>
+					
+				
+			</ul>
+			<div class="break order-6 d-md-none"></div>
+			
+				<form class="navbar-form flex-grow-1 order-7 order-md-3">
+					<input id="userinput" class="form-control is-search" type="search" placeholder="Search docs..."
+						aria-label="Search docs..." autocomplete="off">
+					<div id="suggestions" class="shadow bg-white rounded"></div>
+				</form>
+			
+		</div>
+	</div>
+</header>
+
+
+
+  
+<div class="wrap container" role="document">
+  <div class="content">
+    <div class="row flex-xl-nowrap">
+	  
+<div class="col-lg-5 col-xl-4 docs-sidebar">
+	<nav class="docs-links" aria-label="Main navigation">
+			
+			
+			
+					<h3>Development</h3>
+					<ul class="list-unstyled">
+					                           
+							<li><a class="docs-link" href="https://ck3mp3r.github.io/context/development/setup/">Development setup</a></li>
+					                           
+							<li><a class="docs-link active" href="https://ck3mp3r.github.io/context/development/coverage/">Code coverage</a></li>
+					                           
+							<li><a class="docs-link" href="https://ck3mp3r.github.io/context/development/frontend/">Frontend architecture</a></li>
+					                           
+							<li><a class="docs-link" href="https://ck3mp3r.github.io/context/development/thaw-integration/">Thaw UI integration</a></li>
+					
+					</ul>
+			
+			
+	</nav>
+</div>
+
+	  
+  
+  <nav class="docs-toc d-none d-xl-block col-xl-3" aria-label="Secondary navigation">
+  	<div class="page-links">
+  			<h3>On this page</h3>
+  			<nav id="TableOfContents">
+  					<ul>
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/development/coverage/#installation">Installation</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/development/coverage/#basic-usage">Basic usage</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/development/coverage/#output-formats">Output formats</a></li>
+  							
+  									<ul>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/development/coverage/#html">HTML</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/development/coverage/#lcov">LCOV</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/development/coverage/#json">JSON</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/development/coverage/#text">Text</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/development/coverage/#cobertura">Cobertura</a></li>
+  											
+  									</ul>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/development/coverage/#per-crate-coverage">Per-crate coverage</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/development/coverage/#per-crate-baseline">Per-crate baseline</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/development/coverage/#interpreting-results">Interpreting results</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/development/coverage/#why-some-files-score-low">Why some files score low</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/development/coverage/#thresholds-for-ci">Thresholds for CI</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/development/coverage/#test-runner">Test runner</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/development/coverage/#ci-integration">CI integration</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/development/coverage/#merging-runs">Merging runs</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/development/coverage/#troubleshooting">Troubleshooting</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/development/coverage/#known-limitations">Known limitations</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/development/coverage/#what-s-next">What&#x27;s next?</a></li>
+  							
+  							
+  					</ul>
+  			</nav>
+  	</div>
+  </nav>
+  
+
+      <main class="docs-content col-lg-11 col-xl-9">
+        <h1>Code coverage</h1>
+        
+        <p>Code coverage is measured with <a rel="external" href="https://github.com/taiki-e/cargo-llvm-cov"><code>cargo-llvm-cov</code></a>, which wraps rustc's native LLVM source-based instrumentation (<code>-C instrument-coverage</code>). It runs on stable Rust, needs no separate coverage binary, and reports line, region, and function coverage.</p>
+<p>Coverage is a second quality dimension next to <code>cargo clippy --all-targets</code>: clippy finds suspicious code, coverage finds code no test ever executes.</p>
+<h2 id="installation">Installation</h2>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">cargo</span><span style="color: #A6E3A1;"> install cargo-llvm-cov --locked</span></span></code></pre>
+<p><code>cargo-llvm-cov</code> also needs the LLVM tools that match the rustc in use:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">rustup</span><span style="color: #A6E3A1;"> component add llvm-tools-preview</span></span></code></pre>
+<p>Verify the installation:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">cargo</span><span style="color: #A6E3A1;"> llvm-cov --version</span></span></code></pre>
+<p>This document was written against <code>cargo-llvm-cov 0.9.0</code>.</p>
+<h2 id="basic-usage">Basic usage</h2>
+<p>Run the workspace test suite and print a coverage summary to stdout:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">cargo</span><span style="color: #A6E3A1;"> llvm-cov --workspace --ignore-filename-regex &#39;(/test/|/test$)&#39; --summary-only</span></span></code></pre>
+<p><code>cargo llvm-cov</code> runs <code>cargo test</code> by default, so it needs the same environment as the test suite. Doc tests are excluded by default because coverage for them requires nightly.</p>
+<p>The <code>--ignore-filename-regex</code> flag is required in this repository. c5t keeps unit tests in <code>crates/*/test/</code> (singular, no <code>_test.rs</code> suffix), and the default exclusion patterns only cover <code>tests/</code>, <code>examples/</code>, <code>benches/</code>, and <code>*_tests.rs</code> file names. Without the flag, the test files themselves appear in the report and inflate the numbers. Integration test binaries under <code>crates/context-cli/tests/</code> are excluded by the default patterns.</p>
+<h2 id="output-formats">Output formats</h2>
+<h3 id="html">HTML</h3>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">cargo</span><span style="color: #A6E3A1;"> llvm-cov --workspace --ignore-filename-regex &#39;(/test/|/test$)&#39; --html --output-dir coverage/</span></span></code></pre>
+<p>Open <code>coverage/index.html</code> in a browser. The HTML report shows per-file line hit counts and highlights uncovered regions. Without <code>--output-dir</code> the report is written to <code>target/llvm-cov/html</code>.</p>
+<p>Use <code>--open</code> to generate the HTML report and open it in the default browser in one step.</p>
+<h3 id="lcov">LCOV</h3>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">cargo</span><span style="color: #A6E3A1;"> llvm-cov --workspace --ignore-filename-regex &#39;(/test/|/test$)&#39; --lcov --output-path lcov.info</span></span></code></pre>
+<p>LCOV is the format consumed by Codecov, Coveralls, and most editor coverage extensions. Without <code>--output-path</code> the report is printed to stdout.</p>
+<h3 id="json">JSON</h3>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">cargo</span><span style="color: #A6E3A1;"> llvm-cov --workspace --ignore-filename-regex &#39;(/test/|/test$)&#39; --json --output-path cov.json</span></span></code></pre>
+<p>JSON carries the full per-file, per-function data and is the format to use for custom tooling. Add <code>--summary-only</code> to emit only per-file totals.</p>
+<h3 id="text">Text</h3>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">cargo</span><span style="color: #A6E3A1;"> llvm-cov --workspace --ignore-filename-regex &#39;(/test/|/test$)&#39; --text</span></span></code></pre>
+<p>Plain-text report, printed to stdout when <code>--output-path</code> is omitted.</p>
+<h3 id="cobertura">Cobertura</h3>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">cargo</span><span style="color: #A6E3A1;"> llvm-cov --workspace --ignore-filename-regex &#39;(/test/|/test$)&#39; --cobertura --output-path cobertura.xml</span></span></code></pre>
+<p>Cobertura XML, for CI systems that expect that format.</p>
+<h2 id="per-crate-coverage">Per-crate coverage</h2>
+<p>Restrict the run and the report to one crate with <code>-p</code>:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">cargo</span><span style="color: #A6E3A1;"> llvm-cov -p context-db --ignore-filename-regex &#39;(/test/|/test$)&#39; --html</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">cargo</span><span style="color: #A6E3A1;"> llvm-cov -p context-sync --ignore-filename-regex &#39;(/test/|/test$)&#39; --lcov --output-path lcov-sync.info</span></span></code></pre>
+<p><code>--exclude</code> removes a crate from both the test run and the report. <code>--exclude-from-test</code> and <code>--exclude-from-report</code> remove it from only one of the two.</p>
+<h2 id="per-crate-baseline">Per-crate baseline</h2>
+<p>Measured with <code>cargo llvm-cov --workspace --ignore-filename-regex '(/test/|/test$)' --summary-only</code>:</p>
+<table><thead><tr><th>Crate</th><th>Lines</th><th>Regions</th><th>Functions</th></tr></thead><tbody>
+<tr><td><code>context-cli</code></td><td>65.50%</td><td>62.84%</td><td>75.00%</td></tr>
+<tr><td><code>context-core</code></td><td>93.68%</td><td>89.68%</td><td>88.24%</td></tr>
+<tr><td><code>context-db</code></td><td>81.80%</td><td>82.55%</td><td>55.69%</td></tr>
+<tr><td><code>context-server</code></td><td>57.20%</td><td>62.20%</td><td>56.40%</td></tr>
+<tr><td><code>context-skills</code></td><td>75.61%</td><td>75.26%</td><td>58.21%</td></tr>
+<tr><td><code>context-sync</code></td><td>81.62%</td><td>69.38%</td><td>68.29%</td></tr>
+<tr><td><strong>Workspace total</strong></td><td><strong>71.56%</strong></td><td><strong>73.16%</strong></td><td><strong>60.95%</strong></td></tr>
+</tbody></table>
+<h2 id="interpreting-results">Interpreting results</h2>
+<table><thead><tr><th>Metric</th><th>Meaning</th></tr></thead><tbody>
+<tr><td>Line coverage</td><td>Percentage of executable source lines hit by at least one test</td></tr>
+<tr><td>Region coverage</td><td>Percentage of LLVM coverage regions hit; finer-grained than lines</td></tr>
+<tr><td>Function coverage</td><td>Percentage of functions called by at least one test</td></tr>
+</tbody></table>
+<p>A line that is never executed is either dead code or untested code. Both are worth a look: delete the dead code, or add a test that exercises the path.</p>
+<h2 id="why-some-files-score-low">Why some files score low</h2>
+<p>Some files are structurally hard to cover and drag the crate totals down:</p>
+<ul>
+<li><code>crates/context-sync/src/git.rs</code> sits at about 2% line coverage. <code>RealGit</code> shells out to the <code>git</code> binary, and every automated test injects <code>MockGitOps</code> through the <code>testing</code> feature, so the <code>RealGit</code> subprocess paths never execute. Raising this number needs integration tests that run against a real git binary.</li>
+<li><code>crates/context-server/src/mcp/tools/mod.rs</code> sits at about 30% and <code>crates/context-server/src/mcp/tools/sync.rs</code> at about 42%. These are MCP tool paths that the current test suite does not exercise end to end.</li>
+</ul>
+<h2 id="thresholds-for-ci">Thresholds for CI</h2>
+<p><code>--fail-under-lines</code> exits with status 1 when total line coverage falls below the given percentage:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">cargo</span><span style="color: #A6E3A1;"> llvm-cov --workspace --ignore-filename-regex &#39;(/test/|/test$)&#39; --fail-under-lines</span><span style="color: #FAB387;"> 80</span></span></code></pre>
+<p>Related flags:</p>
+<table><thead><tr><th>Flag</th><th>Fails when</th></tr></thead><tbody>
+<tr><td><code>--fail-under-lines &lt;MIN&gt;</code></td><td>Total line coverage is below <code>MIN</code> percent</td></tr>
+<tr><td><code>--fail-under-functions &lt;MIN&gt;</code></td><td>Total function coverage is below <code>MIN</code> percent</td></tr>
+<tr><td><code>--fail-under-regions &lt;MIN&gt;</code></td><td>Total region coverage is below <code>MIN</code> percent</td></tr>
+<tr><td><code>--fail-under-file-lines &lt;MIN&gt;</code></td><td>Any single file's line coverage is below <code>MIN</code> percent</td></tr>
+<tr><td><code>--fail-uncovered-lines &lt;MAX&gt;</code></td><td>Uncovered lines exceed <code>MAX</code></td></tr>
+<tr><td><code>--fail-uncovered-functions &lt;MAX&gt;</code></td><td>Uncovered functions exceed <code>MAX</code></td></tr>
+</tbody></table>
+<p>No threshold is enforced yet. Pick a number after the baseline stabilizes, then add the flag to CI.</p>
+<h2 id="test-runner">Test runner</h2>
+<p>Tests run under <a rel="external" href="https://nexte.st"><code>cargo-nextest</code></a>. Profiles are defined in <code>.config/nextest.toml</code>:</p>
+<table><thead><tr><th>Profile</th><th>Command</th><th>Purpose</th></tr></thead><tbody>
+<tr><td><code>default</code></td><td><code>cargo nextest run</code></td><td>Unit tests — fast feedback, high parallelism</td></tr>
+<tr><td><code>ci</code></td><td><code>cargo nextest run --profile ci</code></td><td>Full suite for CI — no retries, JUnit XML output</td></tr>
+</tbody></table>
+<p><code>cargo-llvm-cov</code> accepts a nextest subcommand, so coverage can run against the same runner:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">cargo</span><span style="color: #A6E3A1;"> llvm-cov nextest --workspace --ignore-filename-regex &#39;(/test/|/test$)&#39; --html --output-dir coverage/</span></span></code></pre>
+<p>c5t has no <code>integration</code> cargo feature — integration test binaries under <code>crates/context-cli/tests/</code> always run. Without the <code>nextest</code> subcommand, <code>cargo llvm-cov</code> runs <code>cargo test</code> instead.</p>
+<h2 id="ci-integration">CI integration</h2>
+<p><code>.github/workflows/ci.yaml</code> runs the test suite and no coverage step. When a workflow runs coverage, the LCOV path is the one to use:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">cargo</span><span style="color: #A6E3A1;"> llvm-cov --workspace --ignore-filename-regex &#39;(/test/|/test$)&#39; --lcov --output-path lcov.info --fail-under-lines</span><span style="color: #FAB387;"> 80</span></span></code></pre>
+<p>Upload <code>lcov.info</code> to Codecov or Coveralls. <code>--codecov</code> emits Codecov's custom JSON format instead, which carries region coverage that the LCOV path drops.</p>
+<h2 id="merging-runs">Merging runs</h2>
+<p>Coverage from several runs under different conditions can be merged. Use <code>--no-report</code> to collect data without generating a report, then <code>report</code> to combine:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">cargo</span><span style="color: #A6E3A1;"> llvm-cov clean --workspace</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">cargo</span><span style="color: #A6E3A1;"> llvm-cov --no-report --ignore-filename-regex &#39;(/test/|/test$)&#39; -p context-db</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">cargo</span><span style="color: #A6E3A1;"> llvm-cov --no-report --ignore-filename-regex &#39;(/test/|/test$)&#39; -p context-server</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">cargo</span><span style="color: #A6E3A1;"> llvm-cov report --lcov --output-path lcov.info</span></span></code></pre>
+<p><code>cargo llvm-cov</code> cleans stale build artifacts before a run to avoid false results. <code>--no-clean</code>, <code>--no-report</code>, and <code>--no-run</code> disable that cleaning, so run <code>cargo llvm-cov clean --workspace</code> first when using them.</p>
+<h2 id="troubleshooting">Troubleshooting</h2>
+<table><thead><tr><th>Symptom</th><th>Cause</th><th>Fix</th></tr></thead><tbody>
+<tr><td><code>error: no such command: llvm-cov</code></td><td><code>cargo-llvm-cov</code> is not installed</td><td><code>cargo install cargo-llvm-cov --locked</code></td></tr>
+<tr><td><code>llvm-tools-preview</code> component missing</td><td>rustup component not installed</td><td><code>rustup component add llvm-tools-preview</code></td></tr>
+<tr><td>Coverage numbers change between runs</td><td>Stale build artifacts</td><td><code>cargo llvm-cov clean --workspace</code></td></tr>
+<tr><td>Test files appear in the report</td><td>Default exclusions cover <code>tests/</code>, not <code>test/</code></td><td>Pass `--ignore-filename-regex '(/test/</td></tr>
+</tbody></table>
+<h2 id="known-limitations">Known limitations</h2>
+<ul>
+<li>Branch coverage (<code>--branch</code>) and doc-test coverage (<code>--doctests</code>) are unstable and require nightly.</li>
+<li>Coverage measures execution, not correctness. A line can be covered by a test that asserts nothing.</li>
+</ul>
+<h2 id="what-s-next">What's next?</h2>
+<ul>
+<li><a href="https://ck3mp3r.github.io/context/development/setup/">Development setup</a> — the build, test, and lint commands this page measures.</li>
+<li><a href="https://ck3mp3r.github.io/context/development/frontend/">Frontend architecture</a> — how the Leptos and Thaw UI app is built and embedded.</li>
+<li><a href="https://ck3mp3r.github.io/context/development/thaw-integration/">Thaw UI integration</a> — which Thaw components c5t uses, and where.</li>
+</ul>
+
+        
+        
+<div class="docs-navigation d-flex justify-content-between">
+  
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+          
+        
+      
+        
+        
+          
+            
+            
+            
+          
+        
+      
+    
+  
+
+  
+  
+  
+  
+  
+    
+    
+    
+      
+      
+        
+      
+    
+      
+      
+        
+      
+    
+  
+</div>
+
+      </main>
+    </div>
+  </div>
+</div>
+
+
+  
+    
+<footer class="footer text-muted">
+	<div class="container">
+		<div class="row">
+			<div class="col-lg-8 order-last order-lg-first">
+				<ul class="list-inline">
+					
+						<li class="list-inline-item"> </li>
+					
+				</ul>
+			</div>
+			<div class="col-lg-8 order-first order-lg-last text-lg-end">
+				<ul class="list-inline">
+					
+				</ul>
+			</div>
+		</div>
+	</div>
+</footer>
+
+  
+
+  
+<script type="text/javascript" src="https://ck3mp3r.github.io/context/js/main.js" defer></script>
+
+  <script type="text/javascript" src="https://ck3mp3r.github.io/context/plugins/elasticlunr.min.js" defer></script>
+  <script type="text/javascript" src="https://ck3mp3r.github.io/context/search_index.en.js" defer></script>
+  <script type="text/javascript" src="https://ck3mp3r.github.io/context/js/search.js" defer></script>
+
+  
+</body>
+</html>

@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="x-ua-compatible" content="ie=edge">
+<meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+
+  <link rel="preload" as="font" href="https://ck3mp3r.github.io/context/fonts/vendor/jost/jost-v4-latin-regular.woff2" type="font/woff2" crossorigin>
+  <link rel="preload" as="font" href="https://ck3mp3r.github.io/context/fonts/vendor/jost/jost-v4-latin-700.woff2"  type="font/woff2" crossorigin>
+
+
+<link rel="stylesheet" href="https://ck3mp3r.github.io/context/main.css">
+
+
+
+  
+  
+    
+  
+
+  
+  
+    
+    
+  
+  
+  
+    
+  
+  
+  
+  
+    
+  
+  
+  
+
+
+  <meta name="robots" content="index, follow">
+  <meta name="googlebot" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+  <meta name="bingbot" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+
+
+	
+
+
+	
+
+<title>Quick Start | c5t</title>
+<meta name="description" content="Open the app, tour the Web UI, then add content from the CLI.">
+<link rel="canonical" href="https://ck3mp3r.github.io/context/docs/getting-started/quick-start/">
+
+
+
+
+
+
+
+
+
+
+<script type="application/ld+json">
+  {
+    "@context": "http://schema.org",
+    "@type": "BreadcrumbList",
+    
+      
+      
+        
+        
+        
+        
+        
+        
+        
+        
+          {
+            "@type": "ListItem",
+            "position":  1 ,
+            "name": "Home",
+            "item": "https://ck3mp3r.github.io/context/"
+          },
+          
+          
+          {
+            "@type": "ListItem",
+            "position":  2 ,
+            "name": "Docs",
+            "item": "https://ck3mp3r.github.io/context/docs/"
+          },
+        
+      
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+          
+          
+          {
+            "@type": "ListItem",
+            "position":  3 ,
+            "name": "Getting Started",
+            "item": "https://ck3mp3r.github.io/context/docs/getting-started/"
+          },
+        
+      
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+          
+          
+          {
+            "@type": "ListItem",
+            "position":  4 ,
+            "name": "Quick Start",
+            "item": "https://ck3mp3r.github.io/context/docs/getting-started/quick-start/"
+          },
+        
+      
+    
+  }
+</script>
+
+
+
+
+
+
+  <meta name="theme-color" content="#fff">
+  <link rel="apple-touch-icon" sizes="180x180" href="https://ck3mp3r.github.io/context/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="https://ck3mp3r.github.io/context/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="https://ck3mp3r.github.io/context/favicon-16x16.png">
+  
+    <link rel="manifest" href="https://ck3mp3r.github.io/context/site.webmanifest" crossorigin>
+  
+
+
+  
+
+</head>
+
+  
+
+<body class="docs single">
+  
+  
+  
+  
+<div class="header-bar fixed-top"></div>
+<header class="navbar fixed-top navbar-expand-md navbar-light">
+	<div class="container">
+		<input class="menu-btn order-0" type="checkbox" id="menu-btn">
+		<label class="menu-icon d-md-none" for="menu-btn"><span class="navicon"></span></label>
+		<a class="navbar-brand order-1 order-md-0 me-auto" href="https://ck3mp3r.github.io/context/">c5t</a>
+		<button id="mode" class="btn btn-link order-2 order-md-4" type="button" aria-label="Toggle mode">
+			<span class="toggle-dark"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-moon"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg></span>
+			<span class="toggle-light"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-sun"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg></span>
+		</button>
+		<ul class="navbar-nav fork-me order-3 order-md-5">
+			
+				
+					<li class="nav-item">
+						<a class="nav-link" href="https://github.com/ck3mp3r/context"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-github"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"></path></svg><span class="ms-2 visually-hidden">GitHub</span></a>
+					</li>
+				
+			
+		</ul>
+		<div class="collapse navbar-collapse order-4 order-md-1">
+			<ul class="navbar-nav main-nav me-auto order-5 order-md-2">
+				
+					
+				
+				
+				
+					
+						<li class="nav-item docs active">
+							<a class="nav-link" href="https://ck3mp3r.github.io/context/docs/getting-started/install/">Docs</a>
+						</li>
+					
+						<li class="nav-item">
+							<a class="nav-link" href="https://ck3mp3r.github.io/context/development/setup/">Development</a>
+						</li>
+					
+				
+			</ul>
+			<div class="break order-6 d-md-none"></div>
+			
+				<form class="navbar-form flex-grow-1 order-7 order-md-3">
+					<input id="userinput" class="form-control is-search" type="search" placeholder="Search docs..."
+						aria-label="Search docs..." autocomplete="off">
+					<div id="suggestions" class="shadow bg-white rounded"></div>
+				</form>
+			
+		</div>
+	</div>
+</header>
+
+
+
+  
+<div class="wrap container" role="document">
+  <div class="content">
+    <div class="row flex-xl-nowrap">
+	  
+<div class="col-lg-5 col-xl-4 docs-sidebar">
+	<nav class="docs-links" aria-label="Main navigation">
+			
+			
+			
+			
+					
+					
+					
+							<h3>Getting Started</h3>
+							<ul class="list-unstyled">
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/getting-started/install/">Install</a></li>
+							                           
+									<li><a class="docs-link active" href="https://ck3mp3r.github.io/context/docs/getting-started/quick-start/">Quick Start</a></li>
+							
+					</ul>
+					
+					
+					
+					
+							<h3>Usage</h3>
+							<ul class="list-unstyled">
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/usage/cli/">CLI</a></li>
+							
+					</ul>
+					
+					
+					
+					
+							<h3>Integration</h3>
+							<ul class="list-unstyled">
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/integration/mcp/">MCP</a></li>
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/integration/rest-api/">REST API</a></li>
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/integration/sync/">Sync</a></li>
+							
+					</ul>
+					
+					
+					
+					
+							<h3>Reference</h3>
+							<ul class="list-unstyled">
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/reference/data-model/">Data model</a></li>
+							
+					</ul>
+					
+					
+					
+					
+							<h3>Desktop app</h3>
+							<ul class="list-unstyled">
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/app/macos/">macOS app</a></li>
+							
+					</ul>
+					
+					
+					
+					
+							<h3>Other ways to install</h3>
+							<ul class="list-unstyled">
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/other-install/cli/">Install the CLI</a></li>
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/other-install/source/">Build from source</a></li>
+							
+					</ul>
+					
+					
+			
+	</nav>
+</div>
+
+	  
+  
+  <nav class="docs-toc d-none d-xl-block col-xl-3" aria-label="Secondary navigation">
+  	<div class="page-links">
+  			<h3>On this page</h3>
+  			<nav id="TableOfContents">
+  					<ul>
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/getting-started/quick-start/#1-open-the-app">1. Open the app</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/getting-started/quick-start/#2-read-the-projects-page">2. Read the projects page</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/getting-started/quick-start/#3-open-a-project-and-its-board">3. Open a project and its board</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/getting-started/quick-start/#4-read-the-other-surfaces">4. Read the other surfaces</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/getting-started/quick-start/#5-create-content-from-the-cli">5. Create content from the CLI</a></li>
+  							
+  									<ul>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/docs/getting-started/quick-start/#add-a-project">Add a project</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/docs/getting-started/quick-start/#add-a-task-list">Add a task list</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/docs/getting-started/quick-start/#add-tasks">Add tasks</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/docs/getting-started/quick-start/#move-a-task-through-its-states">Move a task through its states</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/docs/getting-started/quick-start/#write-down-what-you-learned">Write down what you learned</a></li>
+  											
+  									</ul>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/getting-started/quick-start/#what-s-next">What&#x27;s next?</a></li>
+  							
+  							
+  					</ul>
+  			</nav>
+  	</div>
+  </nav>
+  
+
+      <main class="docs-content col-lg-11 col-xl-9">
+        <h1>Quick Start</h1>
+        
+        <p>The first five minutes have two halves: the app, which shows the surfaces the
+server already holds, then the terminal commands that put content into them.</p>
+<h2 id="1-open-the-app">1. Open the app</h2>
+<p>With the macOS app installed, launch <code>Context.app</code>. It starts the service and
+shows the Web UI in its window. With the Linux container, open
+<code>http://localhost:3737/</code> in a browser.</p>
+<p>The server is already up. The app and the container both serve the Web UI, the
+REST API, and the MCP endpoint from one process on port 3737.</p>
+<h2 id="2-read-the-projects-page">2. Read the projects page</h2>
+<p>The Web UI opens on the projects page. Every project is a card with its title,
+its description, its tags, and its external references. Above the cards sit a
+search box and a sort control for title, created, and updated; below them sits
+paging.</p>
+<p>Each card carries a copy icon beside its title. The icon copies the project ID,
+such as <code>a1b2c3d4</code> — the handle that every command and every MCP tool takes.</p>
+<p>An empty database shows a no-projects message, because nothing exists yet.
+Section 5 creates the first project.</p>
+<h2 id="3-open-a-project-and-its-board">3. Open a project and its board</h2>
+<p>A project card opens the project in a tab. The tab holds the project header and
+four section pills: Task Lists, Notes, Skills, and Repos.</p>
+<p>The Task Lists section lists the lists of that project. A task list opens on a
+kanban board with one column per status and a count over each column. The board
+is a view: it shows the tasks the server holds in their current state.</p>
+<p>Tabs survive navigation and a reload, so a project, a task list, and a note can
+stay open side by side.</p>
+<h2 id="4-read-the-other-surfaces">4. Read the other surfaces</h2>
+<ul>
+<li><strong>Notes</strong> lists every note as Markdown, with the same search, sort, and paging
+as the projects page.</li>
+<li><strong>Repos</strong> lists the git remotes the work relates to.</li>
+<li><strong>Skills</strong> lists the imported skills with their enabled state and their
+attachments.</li>
+<li><strong>Settings</strong> shows the stored values next to the running values and marks each
+field that needs a restart.</li>
+</ul>
+<p>Every surface keeps itself current: a write that arrives from the CLI, the REST
+API, or MCP reaches an open tab over a WebSocket, with no reload.</p>
+<p>The Web UI views content, and only views it: creating and editing a project, a
+task list, a task, or a note happens in the CLI or through an agent over MCP.</p>
+<h2 id="5-create-content-from-the-cli">5. Create content from the CLI</h2>
+<p>The <a href="https://ck3mp3r.github.io/context/docs/usage/cli/">CLI reference</a> lists every command. The commands below
+build the first project and fill the surfaces you just read.</p>
+<p>The macOS app cask puts the bundled <code>c5t</code> binary on your <code>PATH</code>. The Linux
+container ships the server alone, so install the CLI with
+<a href="https://ck3mp3r.github.io/context/docs/other-install/cli/">Install the CLI</a>, or call the REST API from any
+HTTP client. <code>c5t</code> dials <code>http://localhost:3737</code> by default; add <code>--api-url</code> to
+point it at another server.</p>
+<p>The IDs in the commands below are examples. Replace each one with the ID that
+your own run printed: the create commands print it, and the <code>list</code> commands show
+it again.</p>
+<h3 id="add-a-project">Add a project</h3>
+<p>A project is the top-level container. Every task list belongs to one project.</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> project create --title &quot;Website Redesign&quot; --description &quot;Marketing site rebuild&quot;</span></span></code></pre>
+<p>The command prints the new ID:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="plain"><span class="giallo-l"><span>✓ Created project: Website Redesign (a1b2c3d4)</span></span></code></pre>
+<p>Read the projects and their IDs again at any time:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> project list</span></span></code></pre><h3 id="add-a-task-list">Add a task list</h3>
+<p>A task list groups related tasks, like a sprint or a board.</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> task-list create</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --project-id a1b2c3d4</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --title &quot;Phase 1: Planning&quot;</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --description &quot;Research and wireframes&quot;</span></span></code></pre>
+<p>Read the task lists of one project:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> task-list list --project-id a1b2c3d4</span></span></code></pre><h3 id="add-tasks">Add tasks</h3>
+<p>A new task starts in <code>backlog</code>. Priority runs from P1, the most urgent, to P5.</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> task create</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --list-id 2d4e6f8a</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --title &quot;Research design trends&quot;</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --priority</span><span style="color: #FAB387;"> 2</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --tags &quot;design,research&quot;</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> task create</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --list-id 2d4e6f8a</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --title &quot;Create wireframes&quot;</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --priority</span><span style="color: #FAB387;"> 1</span></span></code></pre>
+<p>List the tasks of the list:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> task list 2d4e6f8a</span></span></code></pre><h3 id="move-a-task-through-its-states">Move a task through its states</h3>
+<p>A task walks <code>backlog → todo → in_progress → review → done</code>, and <code>cancelled</code> is
+reachable from any state. <code>review</code> needs <code>in_progress</code> first, and <code>done</code> needs
+<code>review</code> first.</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> task transition 5f8a2b1c in_progress</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> task transition 5f8a2b1c review</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> task transition 5f8a2b1c done</span></span></code></pre>
+<p>Each transition is logged. Read the log of one task:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> task transitions 5f8a2b1c</span></span></code></pre><h3 id="write-down-what-you-learned">Write down what you learned</h3>
+<p>Notes hold Markdown and are full-text searchable.</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> note create</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --title &quot;Design research&quot;</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --content &quot;Three trends: dense layouts, muted palettes, large type.&quot;</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --tags &quot;design,research&quot;</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --project-ids a1b2c3d4</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> note list --query &quot;design&quot;</span></span></code></pre>
+<p>Return to the app: the project, its task list, the board column that holds the
+moved task, and the note are all there, without a reload.</p>
+<h2 id="what-s-next">What's next?</h2>
+<ul>
+<li><a href="https://ck3mp3r.github.io/context/docs/usage/cli/">CLI</a> — the command reference for scripts and agents.</li>
+<li><a href="https://ck3mp3r.github.io/context/docs/integration/mcp/">MCP</a> — give an AI agent the same store through MCP tools.</li>
+<li><a href="https://ck3mp3r.github.io/context/docs/integration/sync/">Sync</a> — move the same context between machines.</li>
+<li><a href="https://ck3mp3r.github.io/context/docs/reference/data-model/">Data model</a> — the tables, the IDs, and the tombstone rules.</li>
+</ul>
+
+        
+        
+<div class="docs-navigation d-flex justify-content-between">
+  
+  
+  
+  
+  
+    
+    
+    
+    
+      
+    
+  
+
+  
+  
+  
+  
+  
+    
+    
+    
+      
+      
+        
+      
+    
+      
+      
+        
+          
+          
+          <a class="ms-auto" href="https:&#x2F;&#x2F;ck3mp3r.github.io&#x2F;context&#x2F;docs&#x2F;usage&#x2F;cli&#x2F;">
+            <div class="card my-1">
+              <div class="card-body py-2">
+                CLI &rarr;
+              </div>
+            </div>
+          </a>
+          
+          
+          
+        
+      
+    
+      
+      
+        
+      
+    
+      
+      
+        
+      
+    
+      
+      
+        
+      
+    
+      
+      
+        
+      
+    
+  
+</div>
+
+      </main>
+    </div>
+  </div>
+</div>
+
+
+  
+    
+<footer class="footer text-muted">
+	<div class="container">
+		<div class="row">
+			<div class="col-lg-8 order-last order-lg-first">
+				<ul class="list-inline">
+					
+						<li class="list-inline-item"> </li>
+					
+				</ul>
+			</div>
+			<div class="col-lg-8 order-first order-lg-last text-lg-end">
+				<ul class="list-inline">
+					
+				</ul>
+			</div>
+		</div>
+	</div>
+</footer>
+
+  
+
+  
+<script type="text/javascript" src="https://ck3mp3r.github.io/context/js/main.js" defer></script>
+
+  <script type="text/javascript" src="https://ck3mp3r.github.io/context/plugins/elasticlunr.min.js" defer></script>
+  <script type="text/javascript" src="https://ck3mp3r.github.io/context/search_index.en.js" defer></script>
+  <script type="text/javascript" src="https://ck3mp3r.github.io/context/js/search.js" defer></script>
+
+  
+</body>
+</html>

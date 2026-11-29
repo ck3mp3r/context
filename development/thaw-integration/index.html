@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="x-ua-compatible" content="ie=edge">
+<meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+
+  <link rel="preload" as="font" href="https://ck3mp3r.github.io/context/fonts/vendor/jost/jost-v4-latin-regular.woff2" type="font/woff2" crossorigin>
+  <link rel="preload" as="font" href="https://ck3mp3r.github.io/context/fonts/vendor/jost/jost-v4-latin-700.woff2"  type="font/woff2" crossorigin>
+
+
+<link rel="stylesheet" href="https://ck3mp3r.github.io/context/main.css">
+
+
+
+  
+  
+    
+  
+
+  
+  
+    
+    
+  
+  
+  
+    
+  
+  
+  
+  
+    
+  
+  
+  
+
+
+  <meta name="robots" content="index, follow">
+  <meta name="googlebot" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+  <meta name="bingbot" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+
+
+	
+
+
+	
+
+<title>Thaw UI integration | c5t</title>
+<meta name="description" content="Where Thaw UI fits next to Tailwind CSS, and which components c5t uses.">
+<link rel="canonical" href="https://ck3mp3r.github.io/context/development/thaw-integration/">
+
+
+
+
+
+
+
+
+
+
+<script type="application/ld+json">
+  {
+    "@context": "http://schema.org",
+    "@type": "BreadcrumbList",
+    
+      
+      
+        
+        
+        
+        
+        
+        
+        
+        
+          {
+            "@type": "ListItem",
+            "position":  1 ,
+            "name": "Home",
+            "item": "https://ck3mp3r.github.io/context/"
+          },
+          
+          
+          {
+            "@type": "ListItem",
+            "position":  2 ,
+            "name": "Development",
+            "item": "https://ck3mp3r.github.io/context/development/"
+          },
+        
+      
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+          
+          
+          {
+            "@type": "ListItem",
+            "position":  3 ,
+            "name": "Thaw Integration",
+            "item": "https://ck3mp3r.github.io/context/development/thaw-integration/"
+          },
+        
+      
+    
+  }
+</script>
+
+
+
+
+
+
+  <meta name="theme-color" content="#fff">
+  <link rel="apple-touch-icon" sizes="180x180" href="https://ck3mp3r.github.io/context/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="https://ck3mp3r.github.io/context/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="https://ck3mp3r.github.io/context/favicon-16x16.png">
+  
+    <link rel="manifest" href="https://ck3mp3r.github.io/context/site.webmanifest" crossorigin>
+  
+
+
+  
+
+</head>
+
+  
+
+<body class="docs single">
+  
+  
+  
+<div class="header-bar fixed-top"></div>
+<header class="navbar fixed-top navbar-expand-md navbar-light">
+	<div class="container">
+		<input class="menu-btn order-0" type="checkbox" id="menu-btn">
+		<label class="menu-icon d-md-none" for="menu-btn"><span class="navicon"></span></label>
+		<a class="navbar-brand order-1 order-md-0 me-auto" href="https://ck3mp3r.github.io/context/">c5t</a>
+		<button id="mode" class="btn btn-link order-2 order-md-4" type="button" aria-label="Toggle mode">
+			<span class="toggle-dark"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-moon"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg></span>
+			<span class="toggle-light"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-sun"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg></span>
+		</button>
+		<ul class="navbar-nav fork-me order-3 order-md-5">
+			
+				
+					<li class="nav-item">
+						<a class="nav-link" href="https://github.com/ck3mp3r/context"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-github"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"></path></svg><span class="ms-2 visually-hidden">GitHub</span></a>
+					</li>
+				
+			
+		</ul>
+		<div class="collapse navbar-collapse order-4 order-md-1">
+			<ul class="navbar-nav main-nav me-auto order-5 order-md-2">
+				
+					
+				
+				
+				
+					
+						<li class="nav-item">
+							<a class="nav-link" href="https://ck3mp3r.github.io/context/docs/getting-started/install/">Docs</a>
+						</li>
+					
+						<li class="nav-item development active">
+							<a class="nav-link" href="https://ck3mp3r.github.io/context/development/setup/">Development</a>
+						</li>
+					
+				
+			</ul>
+			<div class="break order-6 d-md-none"></div>
+			
+				<form class="navbar-form flex-grow-1 order-7 order-md-3">
+					<input id="userinput" class="form-control is-search" type="search" placeholder="Search docs..."
+						aria-label="Search docs..." autocomplete="off">
+					<div id="suggestions" class="shadow bg-white rounded"></div>
+				</form>
+			
+		</div>
+	</div>
+</header>
+
+
+
+  
+<div class="wrap container" role="document">
+  <div class="content">
+    <div class="row flex-xl-nowrap">
+	  
+<div class="col-lg-5 col-xl-4 docs-sidebar">
+	<nav class="docs-links" aria-label="Main navigation">
+			
+			
+			
+					<h3>Development</h3>
+					<ul class="list-unstyled">
+					                           
+							<li><a class="docs-link" href="https://ck3mp3r.github.io/context/development/setup/">Development setup</a></li>
+					                           
+							<li><a class="docs-link" href="https://ck3mp3r.github.io/context/development/coverage/">Code coverage</a></li>
+					                           
+							<li><a class="docs-link" href="https://ck3mp3r.github.io/context/development/frontend/">Frontend architecture</a></li>
+					                           
+							<li><a class="docs-link active" href="https://ck3mp3r.github.io/context/development/thaw-integration/">Thaw UI integration</a></li>
+					
+					</ul>
+			
+			
+	</nav>
+</div>
+
+	  
+  
+  <nav class="docs-toc d-none d-xl-block col-xl-3" aria-label="Secondary navigation">
+  	<div class="page-links">
+  			<h3>On this page</h3>
+  			<nav id="TableOfContents">
+  					<ul>
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/development/thaw-integration/#overview">Overview</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/development/thaw-integration/#installation">Installation</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/development/thaw-integration/#available-thaw-components-for-c5t">Available Thaw Components for c5t</a></li>
+  							
+  									<ul>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/development/thaw-integration/#dart-critical-for-phase-3-crud-operations">🎯 Critical for Phase 3 (CRUD Operations)</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/development/thaw-integration/#package-already-using-keep">📦 Already Using (Keep)</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/development/thaw-integration/#no-entry-sign-not-using-from-thaw">🚫 Not Using from Thaw</a></li>
+  											
+  									</ul>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/development/thaw-integration/#usage-patterns">Usage Patterns</a></li>
+  							
+  									<ul>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/development/thaw-integration/#pattern-1-form-in-drawer">Pattern 1: Form in Drawer</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/development/thaw-integration/#pattern-2-combobox-for-selection">Pattern 2: Combobox for Selection</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/development/thaw-integration/#pattern-3-tagpicker-for-tags">Pattern 3: TagPicker for Tags</a></li>
+  											
+  									</ul>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/development/thaw-integration/#bundle-size-impact">Bundle Size Impact</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/development/thaw-integration/#when-to-use-what">When to Use What</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/development/thaw-integration/#next-steps-for-phase-3-crud">Next Steps for Phase 3 (CRUD)</a></li>
+  							
+  									<ul>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/development/thaw-integration/#1-create-task-form">1. Create Task Form</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/development/thaw-integration/#2-edit-task-form">2. Edit Task Form</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/development/thaw-integration/#3-delete-confirmation">3. Delete Confirmation</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/development/thaw-integration/#4-create-note-form">4. Create Note Form</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/development/thaw-integration/#5-quick-actions">5. Quick Actions</a></li>
+  											
+  									</ul>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/development/thaw-integration/#testing">Testing</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/development/thaw-integration/#resources">Resources</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/development/thaw-integration/#what-s-next">What&#x27;s next?</a></li>
+  							
+  							
+  					</ul>
+  			</nav>
+  	</div>
+  </nav>
+  
+
+      <main class="docs-content col-lg-11 col-xl-9">
+        <h1>Thaw UI integration</h1>
+        
+        <h2 id="overview">Overview</h2>
+<p>Thaw UI (v0.4) is being progressively integrated into the frontend using a <strong>hybrid approach</strong>:</p>
+<ul>
+<li><strong>Thaw</strong> for interactive components (forms, modals, complex UI)</li>
+<li><strong>Tailwind CSS</strong> for layout, spacing, and custom components</li>
+<li><strong>Custom components</strong> where they already work well (like swim lanes)</li>
+</ul>
+<h2 id="installation">Installation</h2>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="toml"><span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Cargo.toml</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">[</span><span>dependencies</span><span style="color: #9399B2;">]</span></span>
+<span class="giallo-l"><span>thaw</span><span style="color: #94E2D5;"> =</span><span style="color: #9399B2;"> {</span><span> version</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;0.4&quot;</span><span style="color: #9399B2;">,</span><span> features</span><span style="color: #94E2D5;"> =</span><span style="color: #9399B2;"> [</span><span style="color: #A6E3A1;">&quot;csr&quot;</span><span style="color: #9399B2;">],</span><span> optional</span><span style="color: #94E2D5;"> =</span><span style="color: #FAB387;"> true</span><span style="color: #9399B2;"> }</span></span></code></pre>
+<p><strong>Features</strong>: Added to <code>frontend</code> feature flag, so it only compiles for WASM builds.</p>
+<h2 id="available-thaw-components-for-c5t">Available Thaw Components for c5t</h2>
+<h3 id="dart-critical-for-phase-3-crud-operations">🎯 Critical for Phase 3 (CRUD Operations)</h3>
+<h4 id="form-components">Form Components</h4>
+<ul>
+<li>
+<p><strong>Input</strong> - Single-line text input</p>
+<ul>
+<li>Used for: Task names, project titles, repo URLs</li>
+<li>Supports: prefix/suffix, autofocus, validation, disabled state</li>
+<li>Example: <code>&lt;Input value=signal placeholder="Task name"/&gt;</code></li>
+</ul>
+</li>
+<li>
+<p><strong>Textarea</strong> - Multi-line text input</p>
+<ul>
+<li>Used for: Note content, task descriptions</li>
+<li>Supports: resize options, sizing, disabled state</li>
+<li>Example: <code>&lt;Textarea value=signal placeholder="Description"/&gt;</code></li>
+</ul>
+</li>
+<li>
+<p><strong>Field</strong> - Form field wrapper</p>
+<ul>
+<li>Provides: labels, validation messages, layout</li>
+<li>Used for: Wrapping inputs with labels</li>
+<li>Example: <code>&lt;Field label="Task Name"&gt;&lt;Input /&gt;&lt;/Field&gt;</code></li>
+</ul>
+</li>
+</ul>
+<h4 id="modal-drawer-components">Modal/Drawer Components</h4>
+<ul>
+<li><strong>OverlayDrawer</strong> - Slide-in panel
+<ul>
+<li>Used for: Create/edit forms (better than modals for complex forms)</li>
+<li>Features: Modal/non-modal modes, backdrop, header/body/footer</li>
+<li>Example:<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="rust"><span class="giallo-l"><span style="color: #CBA6F7;">let</span><span> open</span><span style="color: #94E2D5;"> =</span><span style="color: #F9E2AF;font-style: italic;"> RwSignal</span><span style="color: #94E2D5;">::</span><span style="color: #89B4FA;font-style: italic;">new</span><span style="color: #9399B2;">(</span><span style="color: #F38BA8;">false</span><span style="color: #9399B2;">);</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">view!</span><span style="color: #9399B2;"> {</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">    &lt;</span><span style="color: #F9E2AF;font-style: italic;">Button</span><span> on_click</span><span style="color: #94E2D5;">=</span><span style="color: #CBA6F7;">move</span><span style="color: #94E2D5;"> |</span><span>_</span><span style="color: #94E2D5;">|</span><span> open</span><span style="color: #94E2D5;">.</span><span style="color: #89B4FA;font-style: italic;">set</span><span style="color: #9399B2;">(</span><span style="color: #F38BA8;">true</span><span style="color: #9399B2;">)</span><span style="color: #89DCEB;">&gt;</span><span style="color: #A6E3A1;">&quot;Create Task&quot;</span><span style="color: #89DCEB;">&lt;</span><span style="color: #94E2D5;">/</span><span style="color: #F9E2AF;font-style: italic;">Button</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">    &lt;</span><span style="color: #F9E2AF;font-style: italic;">OverlayDrawer</span><span> open</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">        &lt;</span><span style="color: #F9E2AF;font-style: italic;">DrawerHeader</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">            &lt;</span><span style="color: #F9E2AF;font-style: italic;">DrawerHeaderTitle</span><span style="color: #89DCEB;">&gt;</span><span style="color: #A6E3A1;">&quot;New Task&quot;</span><span style="color: #89DCEB;">&lt;</span><span style="color: #94E2D5;">/</span><span style="color: #F9E2AF;font-style: italic;">DrawerHeaderTitle</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">        &lt;</span><span style="color: #94E2D5;">/</span><span style="color: #F9E2AF;font-style: italic;">DrawerHeader</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">        &lt;</span><span style="color: #F9E2AF;font-style: italic;">DrawerBody</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">            &lt;</span><span style="color: #F9E2AF;font-style: italic;">Field</span><span> label</span><span style="color: #94E2D5;">=</span><span style="color: #A6E3A1;">&quot;Name&quot;</span><span style="color: #89DCEB;">&gt;&lt;</span><span style="color: #F9E2AF;font-style: italic;">Input</span><span style="color: #94E2D5;"> /</span><span style="color: #89DCEB;">&gt;&lt;</span><span style="color: #94E2D5;">/</span><span style="color: #F9E2AF;font-style: italic;">Field</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">        &lt;</span><span style="color: #94E2D5;">/</span><span style="color: #F9E2AF;font-style: italic;">DrawerBody</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">    &lt;</span><span style="color: #94E2D5;">/</span><span style="color: #F9E2AF;font-style: italic;">OverlayDrawer</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">}</span></span></code></pre></li>
+</ul>
+</li>
+</ul>
+<h4 id="selection-components">Selection Components</h4>
+<ul>
+<li>
+<p><strong>Select</strong> - Basic dropdown</p>
+<ul>
+<li>Used for: Single choice selections</li>
+<li>Example: <code>&lt;Select&gt;&lt;option&gt;"Option 1"&lt;/option&gt;&lt;/Select&gt;</code></li>
+</ul>
+</li>
+<li>
+<p><strong>Combobox</strong> - Searchable select</p>
+<ul>
+<li>Used for: Picking from long lists (task lists, projects)</li>
+<li>Example:<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="rust"><span class="giallo-l"><span style="color: #89DCEB;">&lt;</span><span style="color: #F9E2AF;font-style: italic;">Combobox</span><span> selected_options placeholder</span><span style="color: #94E2D5;">=</span><span style="color: #A6E3A1;">&quot;Select project&quot;</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">    &lt;</span><span style="color: #F9E2AF;font-style: italic;">ComboboxOption</span><span> value</span><span style="color: #94E2D5;">=</span><span style="color: #A6E3A1;">&quot;proj1&quot;</span><span> text</span><span style="color: #94E2D5;">=</span><span style="color: #A6E3A1;">&quot;Project 1&quot;</span><span style="color: #94E2D5;"> /</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">&lt;</span><span style="color: #94E2D5;">/</span><span style="color: #F9E2AF;font-style: italic;">Combobox</span><span style="color: #89DCEB;">&gt;</span></span></code></pre></li>
+</ul>
+</li>
+<li>
+<p><strong>MultiSelect</strong> - Multiple selection</p>
+<ul>
+<li>Used for: Selecting multiple items</li>
+<li>Example: Multi-project assignment</li>
+</ul>
+</li>
+<li>
+<p><strong>TagPicker</strong> - Tag selection UI</p>
+<ul>
+<li>Used for: Managing tags on tasks/notes</li>
+<li>Shows selected tags as chips</li>
+</ul>
+</li>
+</ul>
+<h4 id="action-components">Action Components</h4>
+<ul>
+<li><strong>Button</strong> - Buttons with variants
+<ul>
+<li>Appearances: <code>Default</code>, <code>Primary</code>, <code>Subtle</code></li>
+<li>States: loading, disabled</li>
+<li>Example: <code>&lt;Button appearance=ButtonAppearance::Primary&gt;"Save"&lt;/Button&gt;</code></li>
+</ul>
+</li>
+</ul>
+<h3 id="package-already-using-keep">📦 Already Using (Keep)</h3>
+<ul>
+<li><strong>Accordion</strong> - Custom implementation in <code>tasks.rs</code>
+<ul>
+<li>Works perfectly with swim lanes</li>
+<li>No need to replace</li>
+</ul>
+</li>
+</ul>
+<h3 id="no-entry-sign-not-using-from-thaw">🚫 Not Using from Thaw</h3>
+<ul>
+<li>Spinner/Progress - Simple enough with Tailwind</li>
+<li>Card - Using Tailwind divs</li>
+<li>Alert/Toast - Can build simple ones with Tailwind if needed</li>
+</ul>
+<h2 id="usage-patterns">Usage Patterns</h2>
+<h3 id="pattern-1-form-in-drawer">Pattern 1: Form in Drawer</h3>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="rust"><span class="giallo-l"><span style="color: #CBA6F7;">use</span><span style="color: #F9E2AF;"> thaw</span><span style="color: #94E2D5;">::*</span><span style="color: #9399B2;">;</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #F9E2AF;font-style: italic;">#</span><span style="color: #9399B2;">[</span><span style="color: #F9E2AF;font-style: italic;">component</span><span style="color: #9399B2;">]</span></span>
+<span class="giallo-l"><span style="color: #CBA6F7;">fn</span><span style="color: #89B4FA;font-style: italic;"> CreateTaskDrawer</span><span style="color: #9399B2;">(</span><span style="color: #EBA0AC;">show</span><span style="color: #94E2D5;">:</span><span style="color: #F9E2AF;font-style: italic;"> RwSignal</span><span style="color: #89DCEB;">&lt;</span><span style="color: #F9E2AF;font-style: italic;">bool</span><span style="color: #89DCEB;">&gt;</span><span style="color: #9399B2;">)</span><span style="color: #94E2D5;"> -&gt;</span><span style="color: #CBA6F7;"> impl</span><span style="color: #F9E2AF;font-style: italic;"> IntoView</span><span style="color: #9399B2;"> {</span></span>
+<span class="giallo-l"><span style="color: #CBA6F7;">    let</span><span> task_name</span><span style="color: #94E2D5;"> =</span><span style="color: #F9E2AF;font-style: italic;"> RwSignal</span><span style="color: #94E2D5;">::</span><span style="color: #89B4FA;font-style: italic;">new</span><span style="color: #9399B2;">(</span><span style="color: #F9E2AF;">String</span><span style="color: #94E2D5;">::</span><span style="color: #89B4FA;font-style: italic;">new</span><span style="color: #9399B2;">());</span></span>
+<span class="giallo-l"><span style="color: #CBA6F7;">    let</span><span> task_content</span><span style="color: #94E2D5;"> =</span><span style="color: #F9E2AF;font-style: italic;"> RwSignal</span><span style="color: #94E2D5;">::</span><span style="color: #89B4FA;font-style: italic;">new</span><span style="color: #9399B2;">(</span><span style="color: #F9E2AF;">String</span><span style="color: #94E2D5;">::</span><span style="color: #89B4FA;font-style: italic;">new</span><span style="color: #9399B2;">());</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #CBA6F7;">    let</span><span> on_save</span><span style="color: #94E2D5;"> =</span><span style="color: #CBA6F7;"> move</span><span style="color: #94E2D5;"> |</span><span>_</span><span style="color: #94E2D5;">|</span><span style="color: #9399B2;"> {</span></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;">        // Call API to create task</span></span>
+<span class="giallo-l"><span>        show</span><span style="color: #94E2D5;">.</span><span style="color: #89B4FA;font-style: italic;">set</span><span style="color: #9399B2;">(</span><span style="color: #F38BA8;">false</span><span style="color: #9399B2;">);</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">    };</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">    view!</span><span style="color: #9399B2;"> {</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">        &lt;</span><span style="color: #F9E2AF;font-style: italic;">OverlayDrawer</span><span> open</span><span style="color: #94E2D5;">=</span><span>show</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">            &lt;</span><span style="color: #F9E2AF;font-style: italic;">DrawerHeader</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">                &lt;</span><span style="color: #F9E2AF;font-style: italic;">DrawerHeaderTitle</span><span style="color: #89DCEB;">&gt;</span><span style="color: #A6E3A1;">&quot;Create Task&quot;</span><span style="color: #89DCEB;">&lt;</span><span style="color: #94E2D5;">/</span><span style="color: #F9E2AF;font-style: italic;">DrawerHeaderTitle</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">            &lt;</span><span style="color: #94E2D5;">/</span><span style="color: #F9E2AF;font-style: italic;">DrawerHeader</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">            &lt;</span><span style="color: #F9E2AF;font-style: italic;">DrawerBody</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">                &lt;</span><span>div class</span><span style="color: #94E2D5;">=</span><span style="color: #A6E3A1;">&quot;space-y-4&quot;</span><span style="color: #89DCEB;">&gt;</span><span style="color: #9399B2;font-style: italic;"> // Tailwind layout!</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">                    &lt;</span><span style="color: #F9E2AF;font-style: italic;">Field</span><span> label</span><span style="color: #94E2D5;">=</span><span style="color: #A6E3A1;">&quot;Task Name&quot;</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">                        &lt;</span><span style="color: #F9E2AF;font-style: italic;">Input</span><span> value</span><span style="color: #94E2D5;">=</span><span>task_name placeholder</span><span style="color: #94E2D5;">=</span><span style="color: #A6E3A1;">&quot;Enter task name&quot;</span><span style="color: #94E2D5;">/</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">                    &lt;</span><span style="color: #94E2D5;">/</span><span style="color: #F9E2AF;font-style: italic;">Field</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">                    &lt;</span><span style="color: #F9E2AF;font-style: italic;">Field</span><span> label</span><span style="color: #94E2D5;">=</span><span style="color: #A6E3A1;">&quot;Description&quot;</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">                        &lt;</span><span style="color: #F9E2AF;font-style: italic;">Textarea</span><span> value</span><span style="color: #94E2D5;">=</span><span>task_content placeholder</span><span style="color: #94E2D5;">=</span><span style="color: #A6E3A1;">&quot;Task details...&quot;</span><span style="color: #94E2D5;">/</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">                    &lt;</span><span style="color: #94E2D5;">/</span><span style="color: #F9E2AF;font-style: italic;">Field</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">                &lt;</span><span style="color: #94E2D5;">/</span><span>div</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">            &lt;</span><span style="color: #94E2D5;">/</span><span style="color: #F9E2AF;font-style: italic;">DrawerBody</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">            &lt;</span><span style="color: #F9E2AF;font-style: italic;">DrawerFooter</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">                &lt;</span><span>div class</span><span style="color: #94E2D5;">=</span><span style="color: #A6E3A1;">&quot;flex gap-2 justify-end&quot;</span><span style="color: #89DCEB;">&gt;</span><span style="color: #9399B2;font-style: italic;"> // Tailwind layout!</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">                    &lt;</span><span style="color: #F9E2AF;font-style: italic;">Button</span><span> on_click</span><span style="color: #94E2D5;">=</span><span style="color: #CBA6F7;">move</span><span style="color: #94E2D5;"> |</span><span>_</span><span style="color: #94E2D5;">|</span><span> show</span><span style="color: #94E2D5;">.</span><span style="color: #89B4FA;font-style: italic;">set</span><span style="color: #9399B2;">(</span><span style="color: #F38BA8;">false</span><span style="color: #9399B2;">)</span><span style="color: #89DCEB;">&gt;</span><span style="color: #A6E3A1;">&quot;Cancel&quot;</span><span style="color: #89DCEB;">&lt;</span><span style="color: #94E2D5;">/</span><span style="color: #F9E2AF;font-style: italic;">Button</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">                    &lt;</span><span style="color: #F9E2AF;font-style: italic;">Button</span><span> appearance</span><span style="color: #94E2D5;">=</span><span style="color: #F9E2AF;font-style: italic;">ButtonAppearance</span><span style="color: #94E2D5;">::</span><span style="color: #F9E2AF;font-style: italic;">Primary</span><span> on_click</span><span style="color: #94E2D5;">=</span><span>on_save</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">                        &quot;Save&quot;</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">                    &lt;</span><span style="color: #94E2D5;">/</span><span style="color: #F9E2AF;font-style: italic;">Button</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">                &lt;</span><span style="color: #94E2D5;">/</span><span>div</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">            &lt;</span><span style="color: #94E2D5;">/</span><span style="color: #F9E2AF;font-style: italic;">DrawerFooter</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">        &lt;</span><span style="color: #94E2D5;">/</span><span style="color: #F9E2AF;font-style: italic;">OverlayDrawer</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">    }</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">}</span></span></code></pre><h3 id="pattern-2-combobox-for-selection">Pattern 2: Combobox for Selection</h3>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="rust"><span class="giallo-l"><span style="color: #CBA6F7;">let</span><span> selected_project</span><span style="color: #94E2D5;"> =</span><span style="color: #F9E2AF;font-style: italic;"> RwSignal</span><span style="color: #94E2D5;">::</span><span style="color: #89B4FA;font-style: italic;">new</span><span style="color: #9399B2;">(</span><span style="color: #F9E2AF;font-style: italic;">None</span><span style="color: #94E2D5;">::</span><span style="color: #89DCEB;">&lt;</span><span style="color: #F9E2AF;font-style: italic;">String</span><span style="color: #89DCEB;">&gt;</span><span style="color: #9399B2;">);</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">view!</span><span style="color: #9399B2;"> {</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">    &lt;</span><span style="color: #F9E2AF;font-style: italic;">Combobox</span><span> selected_options</span><span style="color: #94E2D5;">=</span><span>selected_project placeholder</span><span style="color: #94E2D5;">=</span><span style="color: #A6E3A1;">&quot;Select a project&quot;</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">        {</span><span style="color: #CBA6F7;">move</span><span style="color: #94E2D5;"> ||</span><span style="color: #9399B2;"> {</span></span>
+<span class="giallo-l"><span>            projects</span><span style="color: #94E2D5;">.</span><span style="color: #89B4FA;font-style: italic;">get</span><span style="color: #9399B2;">()</span><span style="color: #94E2D5;">.</span><span style="color: #89B4FA;font-style: italic;">iter</span><span style="color: #9399B2;">()</span><span style="color: #94E2D5;">.</span><span style="color: #89B4FA;font-style: italic;">map</span><span style="color: #9399B2;">(</span><span style="color: #94E2D5;">|</span><span>proj</span><span style="color: #94E2D5;">|</span><span style="color: #89B4FA;font-style: italic;"> view!</span><span style="color: #9399B2;"> {</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">                &lt;</span><span style="color: #F9E2AF;font-style: italic;">ComboboxOption</span><span> value</span><span style="color: #94E2D5;">=</span><span>proj</span><span style="color: #94E2D5;">.</span><span style="color: #89B4FA;">id</span><span style="color: #94E2D5;">.</span><span style="color: #89B4FA;font-style: italic;">clone</span><span style="color: #9399B2;">()</span><span> text</span><span style="color: #94E2D5;">=</span><span>proj</span><span style="color: #94E2D5;">.</span><span style="color: #89B4FA;">title</span><span style="color: #94E2D5;">.</span><span style="color: #89B4FA;font-style: italic;">clone</span><span style="color: #9399B2;">()</span><span style="color: #94E2D5;">/</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">            })</span><span style="color: #94E2D5;">.</span><span style="color: #89B4FA;font-style: italic;">collect_view</span><span style="color: #9399B2;">()</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">        }}</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">    &lt;</span><span style="color: #94E2D5;">/</span><span style="color: #F9E2AF;font-style: italic;">Combobox</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">}</span></span></code></pre><h3 id="pattern-3-tagpicker-for-tags">Pattern 3: TagPicker for Tags</h3>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="rust"><span class="giallo-l"><span style="color: #CBA6F7;">let</span><span> selected_tags</span><span style="color: #94E2D5;"> =</span><span style="color: #F9E2AF;font-style: italic;"> RwSignal</span><span style="color: #94E2D5;">::</span><span style="color: #89B4FA;font-style: italic;">new</span><span style="color: #9399B2;">(</span><span style="color: #89B4FA;font-style: italic;">vec!</span><span style="color: #9399B2;">[]);</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">view!</span><span style="color: #9399B2;"> {</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">    &lt;</span><span style="color: #F9E2AF;font-style: italic;">TagPicker</span><span> selected_options</span><span style="color: #94E2D5;">=</span><span>selected_tags</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">        &lt;</span><span style="color: #F9E2AF;font-style: italic;">TagPickerControl</span><span> slot</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">            &lt;</span><span style="color: #F9E2AF;font-style: italic;">TagPickerGroup</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">                {</span><span style="color: #CBA6F7;">move</span><span style="color: #94E2D5;"> ||</span><span style="color: #9399B2;"> {</span></span>
+<span class="giallo-l"><span>                    selected_tags</span><span style="color: #94E2D5;">.</span><span style="color: #89B4FA;font-style: italic;">get</span><span style="color: #9399B2;">()</span><span style="color: #94E2D5;">.</span><span style="color: #89B4FA;font-style: italic;">into_iter</span><span style="color: #9399B2;">()</span><span style="color: #94E2D5;">.</span><span style="color: #89B4FA;font-style: italic;">map</span><span style="color: #9399B2;">(</span><span style="color: #94E2D5;">|</span><span>tag</span><span style="color: #94E2D5;">|</span><span style="color: #89B4FA;font-style: italic;"> view!</span><span style="color: #9399B2;"> {</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">                        &lt;</span><span style="color: #F9E2AF;font-style: italic;">Tag</span><span> value</span><span style="color: #94E2D5;">=</span><span>tag</span><span style="color: #94E2D5;">.</span><span style="color: #89B4FA;font-style: italic;">clone</span><span style="color: #9399B2;">()</span><span style="color: #89DCEB;">&gt;</span><span style="color: #9399B2;">{</span><span>tag</span><span style="color: #9399B2;">}</span><span style="color: #89DCEB;">&lt;</span><span style="color: #94E2D5;">/</span><span style="color: #F9E2AF;font-style: italic;">Tag</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">                    })</span><span style="color: #94E2D5;">.</span><span style="color: #89B4FA;font-style: italic;">collect_view</span><span style="color: #9399B2;">()</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">                }}</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">            &lt;</span><span style="color: #94E2D5;">/</span><span style="color: #F9E2AF;font-style: italic;">TagPickerGroup</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">            &lt;</span><span style="color: #F9E2AF;font-style: italic;">TagPickerInput</span><span style="color: #94E2D5;"> /</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">        &lt;</span><span style="color: #94E2D5;">/</span><span style="color: #F9E2AF;font-style: italic;">TagPickerControl</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">        &lt;</span><span style="color: #F9E2AF;font-style: italic;">TagPickerOption</span><span> value</span><span style="color: #94E2D5;">=</span><span style="color: #A6E3A1;">&quot;frontend&quot;</span><span> text</span><span style="color: #94E2D5;">=</span><span style="color: #A6E3A1;">&quot;frontend&quot;</span><span style="color: #94E2D5;">/</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">        &lt;</span><span style="color: #F9E2AF;font-style: italic;">TagPickerOption</span><span> value</span><span style="color: #94E2D5;">=</span><span style="color: #A6E3A1;">&quot;backend&quot;</span><span> text</span><span style="color: #94E2D5;">=</span><span style="color: #A6E3A1;">&quot;backend&quot;</span><span style="color: #94E2D5;">/</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #89DCEB;">    &lt;</span><span style="color: #94E2D5;">/</span><span style="color: #F9E2AF;font-style: italic;">TagPicker</span><span style="color: #89DCEB;">&gt;</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">}</span></span></code></pre><h2 id="bundle-size-impact">Bundle Size Impact</h2>
+<table><thead><tr><th>Component</th><th>Before (Tailwind only)</th><th>After (+ Thaw)</th><th>Increase</th></tr></thead><tbody>
+<tr><td>CSS</td><td>~20KB gzipped</td><td>~70KB gzipped</td><td>+50KB</td></tr>
+<tr><td>WASM (approx)</td><td>~500KB</td><td>~550KB</td><td>+50KB</td></tr>
+</tbody></table>
+<p><strong>Worth it?</strong> YES, if we use it for CRUD. Saves ~500+ lines of custom form code.</p>
+<h2 id="when-to-use-what">When to Use What</h2>
+<table><thead><tr><th>Use Case</th><th>Library</th><th>Why</th></tr></thead><tbody>
+<tr><td>Layout (flex, grid, spacing)</td><td>Tailwind</td><td>Utility classes are faster</td></tr>
+<tr><td>Custom components</td><td>Tailwind</td><td>Full control over design</td></tr>
+<tr><td>Form inputs</td><td>Thaw</td><td>Validation, accessibility built-in</td></tr>
+<tr><td>Modals/Drawers</td><td>Thaw</td><td>Complex interaction logic</td></tr>
+<tr><td>Dropdowns/Select</td><td>Thaw</td><td>Positioning, keyboard nav</td></tr>
+<tr><td>Existing swim lanes</td><td>Custom</td><td>Already works perfectly</td></tr>
+<tr><td>Task cards</td><td>Tailwind</td><td>Simple, static display</td></tr>
+</tbody></table>
+<h2 id="next-steps-for-phase-3-crud">Next Steps for Phase 3 (CRUD)</h2>
+<h3 id="1-create-task-form">1. Create Task Form</h3>
+<ul>
+<li>Use <code>OverlayDrawer</code> for the form panel</li>
+<li><code>Input</code> for task name</li>
+<li><code>Textarea</code> for task content</li>
+<li><code>Combobox</code> to select task list</li>
+<li><code>TagPicker</code> for tags</li>
+<li><code>Button</code> for save/cancel</li>
+</ul>
+<h3 id="2-edit-task-form">2. Edit Task Form</h3>
+<ul>
+<li>Same as create, but prefill values</li>
+<li>Load existing task data into signals</li>
+</ul>
+<h3 id="3-delete-confirmation">3. Delete Confirmation</h3>
+<ul>
+<li>Simple Tailwind modal OR</li>
+<li>Use <code>OverlayDrawer</code> with warning styling</li>
+</ul>
+<h3 id="4-create-note-form">4. Create Note Form</h3>
+<ul>
+<li><code>Input</code> for title</li>
+<li><code>Textarea</code> for content (consider markdown preview)</li>
+<li><code>TagPicker</code> for tags</li>
+<li><code>MultiSelect</code> for linking to projects</li>
+</ul>
+<h3 id="5-quick-actions">5. Quick Actions</h3>
+<ul>
+<li>Add "New Task" button on Tasks page → opens drawer</li>
+<li>Add "New Note" button on Notes page → opens drawer</li>
+<li>Add "Edit" button on task cards → opens drawer with prefilled data</li>
+</ul>
+<h2 id="testing">Testing</h2>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Build check</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">cargo</span><span style="color: #A6E3A1;"> check --bin c5t-frontend --features frontend --no-default-features</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Dev server with hot reload</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">trunk</span><span style="color: #A6E3A1;"> serve --open</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Check bundle size</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">trunk</span><span style="color: #A6E3A1;"> build --release</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">ls</span><span style="color: #A6E3A1;"> -lh dist/</span></span></code></pre><h2 id="resources">Resources</h2>
+<ul>
+<li>Thaw UI Docs: https://thawui.vercel.app</li>
+<li>Thaw GitHub: https://github.com/thaw-ui/thaw</li>
+<li>Version: 0.4.8 (compatible with Leptos 0.7)</li>
+</ul>
+<h2 id="what-s-next">What's next?</h2>
+<ul>
+<li><a href="https://ck3mp3r.github.io/context/development/setup/">Development setup</a> — build and lint commands, including the <code>frontend</code> feature.</li>
+<li><a href="https://ck3mp3r.github.io/context/development/coverage/">Code coverage</a> — the tests that exercise the frontend code.</li>
+<li><a href="https://ck3mp3r.github.io/context/development/frontend/">Frontend architecture</a> — how the app is built, embedded, and served.</li>
+</ul>
+
+        
+        
+<div class="docs-navigation d-flex justify-content-between">
+  
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+          
+        
+      
+        
+        
+          
+            
+            
+            
+          
+        
+      
+    
+  
+
+  
+  
+  
+  
+  
+    
+    
+    
+      
+      
+        
+      
+    
+      
+      
+        
+      
+    
+  
+</div>
+
+      </main>
+    </div>
+  </div>
+</div>
+
+
+  
+    
+<footer class="footer text-muted">
+	<div class="container">
+		<div class="row">
+			<div class="col-lg-8 order-last order-lg-first">
+				<ul class="list-inline">
+					
+						<li class="list-inline-item"> </li>
+					
+				</ul>
+			</div>
+			<div class="col-lg-8 order-first order-lg-last text-lg-end">
+				<ul class="list-inline">
+					
+				</ul>
+			</div>
+		</div>
+	</div>
+</footer>
+
+  
+
+  
+<script type="text/javascript" src="https://ck3mp3r.github.io/context/js/main.js" defer></script>
+
+  <script type="text/javascript" src="https://ck3mp3r.github.io/context/plugins/elasticlunr.min.js" defer></script>
+  <script type="text/javascript" src="https://ck3mp3r.github.io/context/search_index.en.js" defer></script>
+  <script type="text/javascript" src="https://ck3mp3r.github.io/context/js/search.js" defer></script>
+
+  
+</body>
+</html>

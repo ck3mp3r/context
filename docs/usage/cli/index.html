@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="x-ua-compatible" content="ie=edge">
+<meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+
+  <link rel="preload" as="font" href="https://ck3mp3r.github.io/context/fonts/vendor/jost/jost-v4-latin-regular.woff2" type="font/woff2" crossorigin>
+  <link rel="preload" as="font" href="https://ck3mp3r.github.io/context/fonts/vendor/jost/jost-v4-latin-700.woff2"  type="font/woff2" crossorigin>
+
+
+<link rel="stylesheet" href="https://ck3mp3r.github.io/context/main.css">
+
+
+
+  
+  
+    
+  
+
+  
+  
+    
+    
+  
+  
+  
+    
+  
+  
+  
+  
+    
+  
+  
+  
+
+
+  <meta name="robots" content="index, follow">
+  <meta name="googlebot" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+  <meta name="bingbot" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+
+
+	
+
+
+	
+
+<title>CLI | c5t</title>
+<meta name="description" content="Every c5t command: projects, task lists, tasks, notes, repos, skills, and sync.">
+<link rel="canonical" href="https://ck3mp3r.github.io/context/docs/usage/cli/">
+
+
+
+
+
+
+
+
+
+
+<script type="application/ld+json">
+  {
+    "@context": "http://schema.org",
+    "@type": "BreadcrumbList",
+    
+      
+      
+        
+        
+        
+        
+        
+        
+        
+        
+          {
+            "@type": "ListItem",
+            "position":  1 ,
+            "name": "Home",
+            "item": "https://ck3mp3r.github.io/context/"
+          },
+          
+          
+          {
+            "@type": "ListItem",
+            "position":  2 ,
+            "name": "Docs",
+            "item": "https://ck3mp3r.github.io/context/docs/"
+          },
+        
+      
+        
+        
+        
+        
+        
+        
+        
+        
+          
+          
+          {
+            "@type": "ListItem",
+            "position":  3 ,
+            "name": "Usage",
+            "item": "https://ck3mp3r.github.io/context/docs/usage/"
+          },
+        
+      
+        
+        
+        
+        
+        
+        
+        
+        
+          
+          
+          {
+            "@type": "ListItem",
+            "position":  4 ,
+            "name": "Cli",
+            "item": "https://ck3mp3r.github.io/context/docs/usage/cli/"
+          },
+        
+      
+    
+  }
+</script>
+
+
+
+
+
+
+  <meta name="theme-color" content="#fff">
+  <link rel="apple-touch-icon" sizes="180x180" href="https://ck3mp3r.github.io/context/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="https://ck3mp3r.github.io/context/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="https://ck3mp3r.github.io/context/favicon-16x16.png">
+  
+    <link rel="manifest" href="https://ck3mp3r.github.io/context/site.webmanifest" crossorigin>
+  
+
+
+  
+
+</head>
+
+  
+
+<body class="docs single">
+  
+  
+  
+  
+<div class="header-bar fixed-top"></div>
+<header class="navbar fixed-top navbar-expand-md navbar-light">
+	<div class="container">
+		<input class="menu-btn order-0" type="checkbox" id="menu-btn">
+		<label class="menu-icon d-md-none" for="menu-btn"><span class="navicon"></span></label>
+		<a class="navbar-brand order-1 order-md-0 me-auto" href="https://ck3mp3r.github.io/context/">c5t</a>
+		<button id="mode" class="btn btn-link order-2 order-md-4" type="button" aria-label="Toggle mode">
+			<span class="toggle-dark"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-moon"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg></span>
+			<span class="toggle-light"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-sun"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg></span>
+		</button>
+		<ul class="navbar-nav fork-me order-3 order-md-5">
+			
+				
+					<li class="nav-item">
+						<a class="nav-link" href="https://github.com/ck3mp3r/context"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-github"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"></path></svg><span class="ms-2 visually-hidden">GitHub</span></a>
+					</li>
+				
+			
+		</ul>
+		<div class="collapse navbar-collapse order-4 order-md-1">
+			<ul class="navbar-nav main-nav me-auto order-5 order-md-2">
+				
+					
+				
+				
+				
+					
+						<li class="nav-item docs active">
+							<a class="nav-link" href="https://ck3mp3r.github.io/context/docs/getting-started/install/">Docs</a>
+						</li>
+					
+						<li class="nav-item">
+							<a class="nav-link" href="https://ck3mp3r.github.io/context/development/setup/">Development</a>
+						</li>
+					
+				
+			</ul>
+			<div class="break order-6 d-md-none"></div>
+			
+				<form class="navbar-form flex-grow-1 order-7 order-md-3">
+					<input id="userinput" class="form-control is-search" type="search" placeholder="Search docs..."
+						aria-label="Search docs..." autocomplete="off">
+					<div id="suggestions" class="shadow bg-white rounded"></div>
+				</form>
+			
+		</div>
+	</div>
+</header>
+
+
+
+  
+<div class="wrap container" role="document">
+  <div class="content">
+    <div class="row flex-xl-nowrap">
+	  
+<div class="col-lg-5 col-xl-4 docs-sidebar">
+	<nav class="docs-links" aria-label="Main navigation">
+			
+			
+			
+			
+					
+					
+					
+							<h3>Getting Started</h3>
+							<ul class="list-unstyled">
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/getting-started/install/">Install</a></li>
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/getting-started/quick-start/">Quick Start</a></li>
+							
+					</ul>
+					
+					
+					
+					
+							<h3>Usage</h3>
+							<ul class="list-unstyled">
+							                           
+									<li><a class="docs-link active" href="https://ck3mp3r.github.io/context/docs/usage/cli/">CLI</a></li>
+							
+					</ul>
+					
+					
+					
+					
+							<h3>Integration</h3>
+							<ul class="list-unstyled">
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/integration/mcp/">MCP</a></li>
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/integration/rest-api/">REST API</a></li>
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/integration/sync/">Sync</a></li>
+							
+					</ul>
+					
+					
+					
+					
+							<h3>Reference</h3>
+							<ul class="list-unstyled">
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/reference/data-model/">Data model</a></li>
+							
+					</ul>
+					
+					
+					
+					
+							<h3>Desktop app</h3>
+							<ul class="list-unstyled">
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/app/macos/">macOS app</a></li>
+							
+					</ul>
+					
+					
+					
+					
+							<h3>Other ways to install</h3>
+							<ul class="list-unstyled">
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/other-install/cli/">Install the CLI</a></li>
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/other-install/source/">Build from source</a></li>
+							
+					</ul>
+					
+					
+			
+	</nav>
+</div>
+
+	  
+  
+  <nav class="docs-toc d-none d-xl-block col-xl-3" aria-label="Secondary navigation">
+  	<div class="page-links">
+  			<h3>On this page</h3>
+  			<nav id="TableOfContents">
+  					<ul>
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/usage/cli/#projects">Projects</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/usage/cli/#task-lists">Task lists</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/usage/cli/#tasks">Tasks</a></li>
+  							
+  									<ul>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/docs/usage/cli/#subtasks">Subtasks</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/docs/usage/cli/#status-transitions">Status transitions</a></li>
+  											
+  									</ul>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/usage/cli/#notes">Notes</a></li>
+  							
+  									<ul>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/docs/usage/cli/#session-notes">Session notes</a></li>
+  											
+  									</ul>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/usage/cli/#repositories">Repositories</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/usage/cli/#skills">Skills</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/usage/cli/#sync">Sync</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/usage/cli/#output-and-filtering">Output and filtering</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/usage/cli/#what-s-next">What&#x27;s next?</a></li>
+  							
+  							
+  					</ul>
+  			</nav>
+  	</div>
+  </nav>
+  
+
+      <main class="docs-content col-lg-11 col-xl-9">
+        <h1>CLI</h1>
+        
+        <p>The <code>c5t</code> CLI talks to the running server over HTTP, so start the server first
+with <code>c5t api</code>. Every command accepts <code>--api-url &lt;url&gt;</code> to point at another
+server; without it the CLI dials <code>C5T_API_URL</code>, then the stored port, then
+<code>http://localhost:3737</code> for a release build or <code>http://localhost:3738</code> for a
+debug build.</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> api</span></span></code></pre>
+<p>IDs are positional on every command. A read command takes <code>--json</code> for
+scripting; a write command prints one confirmation line with the new ID.</p>
+<h2 id="projects">Projects</h2>
+<p>A project is the top-level container. Every task list belongs to exactly one
+project.</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># List projects</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> project list</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Create a project</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> project create --title &quot;My Project&quot;</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Create with a description, tags, and an external reference</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> project create</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --title &quot;MyApp Development&quot;</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --description &quot;Backend and mobile client&quot;</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --tags &quot;work,backend&quot;</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --external-ref &quot;myorg/myapp&quot;</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Read one project</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> project get a1b2c3d4</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Update the title</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> project update a1b2c3d4 --title &quot;Updated Title&quot;</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Delete and restore</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> project delete a1b2c3d4 --force</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> project restore a1b2c3d4</span></span></code></pre>
+<p><code>c5t project create</code> prints the new ID:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="plain"><span class="giallo-l"><span>✓ Created project: My Project (a1b2c3d4)</span></span></code></pre><h2 id="task-lists">Task lists</h2>
+<p>A task list groups related tasks, like a sprint or a board. Every list belongs
+to one project.</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># List every task list</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> task-list list</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># List the task lists of one project</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> task-list list --project-id a1b2c3d4</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Create a task list</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> task-list create</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --project-id a1b2c3d4</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --title &quot;Sprint 5&quot;</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --description &quot;Q1 deliverables&quot;</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Archive a task list</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> task-list update def67890 --status archived</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Read one task list with its relationships</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> task-list get def67890</span></span></code></pre>
+<p>The task list status is <code>active</code> or <code>archived</code>.</p>
+<h2 id="tasks">Tasks</h2>
+<p>A task holds a title, an optional description, a priority, tags, and an
+optional external reference. A new task starts in <code>backlog</code>.</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># List the tasks of a task list</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> task list def67890</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Filter by status</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> task list def67890 --status &quot;todo,in_progress&quot;</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Create a task</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> task create</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --list-id def67890</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --title &quot;Implement auth&quot;</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --priority</span><span style="color: #FAB387;"> 1</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --tags &quot;backend,critical&quot;</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Link a task to a GitHub issue or a Jira ticket</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> task create</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --list-id def67890</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --title &quot;Fix authentication bug&quot;</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --external-ref &quot;myorg/myrepo#456&quot;</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --priority</span><span style="color: #FAB387;"> 1</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Update a task</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> task update 5f8a2b1c --title &quot;Updated title&quot; --priority</span><span style="color: #FAB387;"> 2</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Read one task</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> task get 5f8a2b1c</span></span></code></pre><h3 id="subtasks">Subtasks</h3>
+<p>A subtask points at a parent task and inherits the parent's task list. One level
+of nesting is the rule.</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> task create</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --list-id def67890</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --parent-id 5f8a2b1c</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --title &quot;Write tests&quot;</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># List the subtasks of one task</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> task list def67890 --parent-id 5f8a2b1c</span></span></code></pre><h3 id="status-transitions">Status transitions</h3>
+<p>A task walks <code>backlog → todo → in_progress → review → done</code>. <code>cancelled</code> is
+reachable from any state. Two guards apply: <code>review</code> requires <code>in_progress</code>, and
+<code>done</code> requires <code>review</code>.</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> task transition 5f8a2b1c in_progress</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> task transition 5f8a2b1c review</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> task transition 5f8a2b1c done</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Transition several tasks at once</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> task transition 5f8a2b1c 3e7d9a4f todo</span></span></code></pre>
+<p>Every transition is written to an audit log:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> task transitions 5f8a2b1c</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> task transitions 5f8a2b1c --json</span></span></code></pre>
+<p>A parent task cannot reach <code>done</code> or <code>cancelled</code> while a subtask is still in
+<code>todo</code>, <code>in_progress</code>, or <code>review</code>. Transition or cancel the subtasks first.</p>
+<h2 id="notes">Notes</h2>
+<p>A note holds Markdown and is full-text searchable. Tags chain notes together:
+<code>parent:NOTE_ID</code> marks a continuation, <code>related:NOTE_ID</code> a reference.</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># List notes</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> note list</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Create a note linked to a project</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> note create</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --title &quot;Meeting Notes&quot;</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --content &quot;## Agenda\n- Item 1\n- Item 2&quot;</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --tags &quot;meeting,planning&quot;</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --project-ids a1b2c3d4</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Search notes (FTS5; supports AND, OR, NOT, &quot;exact phrase&quot;, prefix*)</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> note list --query &quot;rust AND async&quot;</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Read one note</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> note get 9c8d7e6f</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Update the content</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> note update 9c8d7e6f --content &quot;## Agenda\n- Item 1&quot;</span></span></code></pre>
+<p>Keep a note under 10,000 characters. When a note grows past that, split it and
+link the parts:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> note create</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --title &quot;Rust Async - Tokio Runtime&quot;</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --content &quot;Deep dive into the Tokio runtime.&quot;</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --tags &quot;rust,async,parent:9c8d7e6f&quot;</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Find every note that continues another one</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> note list --tags &quot;parent:9c8d7e6f&quot;</span></span></code></pre><h3 id="session-notes">Session notes</h3>
+<p>A note tagged <code>session</code> holds an agent's state across context compaction. Tag it
+<code>session</code>, link it to the project, and keep it current.</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> note create</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --title &quot;Auth work - session&quot;</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --content &quot;## Status\nWriting auth middleware tests.&quot;</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --tags &quot;session,auth&quot;</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --project-ids a1b2c3d4</span></span></code></pre><h2 id="repositories">Repositories</h2>
+<p>A repository record holds the git remote of the code the work relates to.</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> repo create</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --remote &quot;git@github.com:user/myapp.git&quot;</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --path &quot;/Users/me/projects/myapp&quot;</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --tags &quot;work&quot;</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  --project-ids a1b2c3d4</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> repo list --project-id a1b2c3d4</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> repo get e5f6a7b8</span></span></code></pre><h2 id="skills">Skills</h2>
+<p>A skill is a complete <code>SKILL.md</code> file: YAML frontmatter plus a Markdown body. It
+holds a reusable process, checklist, or pattern.</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Import a skill from a local directory</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> skill import ./path/to/skill --tags rust,systems</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Import a skill from a subdirectory of a repository</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> skill import ./skills-repo --path deploy-k8s</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Import from git or an archive URL</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> skill import git+https://github.com/user/skills-repo --path deploy-k8s</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Re-import an existing skill (upsert)</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> skill import ./path/to/skill --update</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Search and filter</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> skill list --query &quot;kubernetes AND deployment&quot;</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> skill list --tags deployment,kubernetes</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Read one skill with its full SKILL.md</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> skill get skill123</span></span></code></pre>
+<p><code>skill enable</code> extracts the skill attachments into the skills cache, and
+<code>skill disable</code> removes the cached files. Both accept an ID or a name:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> skill enable skill123</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> skill enable deploy-kubernetes</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> skill disable deploy-kubernetes</span></span></code></pre>
+<p>The cache location resolves in this order:</p>
+<ol>
+<li>The <code>--skills-dir</code> flag.</li>
+<li>The <code>C5T_SKILLS_DIR</code> environment variable.</li>
+<li>The stored <code>skills_dir</code>.</li>
+<li><code>~/.local/share/c5t/skills/</code>, or <code>~/.local/share/c5t-dev/skills/</code> for a debug build.</li>
+</ol>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> api --skills-dir ~/.agents/skills</span></span></code></pre>
+<p>Attachments land in <code>&lt;skills-dir&gt;/&lt;skill-name&gt;/</code>.</p>
+<h2 id="sync">Sync</h2>
+<p>The sync commands move the database through a private git repository:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> sync init git@github.com:username/c5t-sync.git</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> sync export -m &quot;End of day&quot;</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> sync export -m &quot;End of day&quot; --remote</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> sync import --remote</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> sync status</span></span></code></pre>
+<p>Read the <a href="https://ck3mp3r.github.io/context/docs/integration/sync/">sync page</a> for tombstones, conflict
+resolution, and troubleshooting.</p>
+<h2 id="output-and-filtering">Output and filtering</h2>
+<p>Read commands print a table. Add <code>--json</code> to any <code>list</code> or <code>get</code> command for
+JSON, which is what scripts consume:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> project list --json</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> project list --json</span><span style="color: #94E2D5;"> |</span><span style="color: #89B4FA;font-style: italic;"> jq</span><span style="color: #A6E3A1;"> -r &#39;.[].id&#39;</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> task list def67890 --json</span><span style="color: #94E2D5;"> |</span><span style="color: #89B4FA;font-style: italic;"> jq</span><span style="color: #A6E3A1;"> -r &#39;.[] | select(.priority == 1) | .title&#39;</span></span></code></pre>
+<p>Every <code>list</code> command accepts <code>--limit</code>, <code>--offset</code>, <code>--sort</code>, and <code>--order</code>.
+A tag filter takes a comma-separated list and matches any of the named tags:
+<code>--tags "deployment,kubernetes"</code> returns the rows that carry one of them.</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> task list def67890 --sort priority --order asc --limit</span><span style="color: #FAB387;"> 10</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> project list --query &quot;backend&quot; --tags &quot;work&quot;</span></span></code></pre><h2 id="what-s-next">What's next?</h2>
+<ul>
+<li><a href="https://ck3mp3r.github.io/context/docs/integration/mcp/">MCP</a> — the same operations as MCP tools for an AI agent.</li>
+<li><a href="https://ck3mp3r.github.io/context/docs/integration/rest-api/">REST API</a> — the HTTP surface under <code>/api/v1</code>.</li>
+<li><a href="https://ck3mp3r.github.io/context/docs/integration/sync/">Sync</a> — share one store across machines.</li>
+<li><a href="https://ck3mp3r.github.io/context/docs/reference/data-model/">Data model</a> — the tables behind these commands.</li>
+</ul>
+
+        
+        
+<div class="docs-navigation d-flex justify-content-between">
+  
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+          
+        
+      
+        
+        
+          
+        
+      
+        
+        
+          
+        
+      
+        
+        
+          
+        
+      
+        
+        
+          
+        
+      
+        
+        
+          
+            
+              
+              <a href="https:&#x2F;&#x2F;ck3mp3r.github.io&#x2F;context&#x2F;docs&#x2F;getting-started&#x2F;quick-start&#x2F;">
+                <div class="card my-1">
+                  <div class="card-body py-2">
+                    &larr; Quick Start
+                  </div>
+                </div>
+              </a>
+            
+            
+            
+          
+        
+      
+    
+  
+
+  
+  
+  
+  
+  
+    
+    
+    
+      
+      
+        
+      
+    
+      
+      
+        
+      
+    
+      
+      
+        
+          
+          
+          <a class="ms-auto" href="https:&#x2F;&#x2F;ck3mp3r.github.io&#x2F;context&#x2F;docs&#x2F;integration&#x2F;mcp&#x2F;">
+            <div class="card my-1">
+              <div class="card-body py-2">
+                MCP &rarr;
+              </div>
+            </div>
+          </a>
+          
+          
+          
+        
+      
+    
+      
+      
+        
+      
+    
+      
+      
+        
+      
+    
+      
+      
+        
+      
+    
+  
+</div>
+
+      </main>
+    </div>
+  </div>
+</div>
+
+
+  
+    
+<footer class="footer text-muted">
+	<div class="container">
+		<div class="row">
+			<div class="col-lg-8 order-last order-lg-first">
+				<ul class="list-inline">
+					
+						<li class="list-inline-item"> </li>
+					
+				</ul>
+			</div>
+			<div class="col-lg-8 order-first order-lg-last text-lg-end">
+				<ul class="list-inline">
+					
+				</ul>
+			</div>
+		</div>
+	</div>
+</footer>
+
+  
+
+  
+<script type="text/javascript" src="https://ck3mp3r.github.io/context/js/main.js" defer></script>
+
+  <script type="text/javascript" src="https://ck3mp3r.github.io/context/plugins/elasticlunr.min.js" defer></script>
+  <script type="text/javascript" src="https://ck3mp3r.github.io/context/search_index.en.js" defer></script>
+  <script type="text/javascript" src="https://ck3mp3r.github.io/context/js/search.js" defer></script>
+
+  
+</body>
+</html>

@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="x-ua-compatible" content="ie=edge">
+<meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+
+  <link rel="preload" as="font" href="https://ck3mp3r.github.io/context/fonts/vendor/jost/jost-v4-latin-regular.woff2" type="font/woff2" crossorigin>
+  <link rel="preload" as="font" href="https://ck3mp3r.github.io/context/fonts/vendor/jost/jost-v4-latin-700.woff2"  type="font/woff2" crossorigin>
+
+
+<link rel="stylesheet" href="https://ck3mp3r.github.io/context/main.css">
+
+
+
+  
+  
+    
+  
+
+  
+  
+    
+    
+  
+  
+  
+    
+  
+  
+  
+  
+    
+  
+  
+  
+
+
+  <meta name="robots" content="index, follow">
+  <meta name="googlebot" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+  <meta name="bingbot" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+
+
+	
+
+
+	
+
+<title>Data model | c5t</title>
+<meta name="description" content="The tables, the identifiers, the tombstones, and the search indexes.">
+<link rel="canonical" href="https://ck3mp3r.github.io/context/docs/reference/data-model/">
+
+
+
+
+
+
+
+
+
+
+<script type="application/ld+json">
+  {
+    "@context": "http://schema.org",
+    "@type": "BreadcrumbList",
+    
+      
+      
+        
+        
+        
+        
+        
+        
+        
+        
+          {
+            "@type": "ListItem",
+            "position":  1 ,
+            "name": "Home",
+            "item": "https://ck3mp3r.github.io/context/"
+          },
+          
+          
+          {
+            "@type": "ListItem",
+            "position":  2 ,
+            "name": "Docs",
+            "item": "https://ck3mp3r.github.io/context/docs/"
+          },
+        
+      
+        
+        
+        
+        
+        
+        
+        
+        
+          
+          
+          {
+            "@type": "ListItem",
+            "position":  3 ,
+            "name": "Reference",
+            "item": "https://ck3mp3r.github.io/context/docs/reference/"
+          },
+        
+      
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+          
+          
+          {
+            "@type": "ListItem",
+            "position":  4 ,
+            "name": "Data Model",
+            "item": "https://ck3mp3r.github.io/context/docs/reference/data-model/"
+          },
+        
+      
+    
+  }
+</script>
+
+
+
+
+
+
+  <meta name="theme-color" content="#fff">
+  <link rel="apple-touch-icon" sizes="180x180" href="https://ck3mp3r.github.io/context/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="https://ck3mp3r.github.io/context/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="https://ck3mp3r.github.io/context/favicon-16x16.png">
+  
+    <link rel="manifest" href="https://ck3mp3r.github.io/context/site.webmanifest" crossorigin>
+  
+
+
+  
+
+</head>
+
+  
+
+<body class="docs single">
+  
+  
+  
+  
+<div class="header-bar fixed-top"></div>
+<header class="navbar fixed-top navbar-expand-md navbar-light">
+	<div class="container">
+		<input class="menu-btn order-0" type="checkbox" id="menu-btn">
+		<label class="menu-icon d-md-none" for="menu-btn"><span class="navicon"></span></label>
+		<a class="navbar-brand order-1 order-md-0 me-auto" href="https://ck3mp3r.github.io/context/">c5t</a>
+		<button id="mode" class="btn btn-link order-2 order-md-4" type="button" aria-label="Toggle mode">
+			<span class="toggle-dark"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-moon"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg></span>
+			<span class="toggle-light"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-sun"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg></span>
+		</button>
+		<ul class="navbar-nav fork-me order-3 order-md-5">
+			
+				
+					<li class="nav-item">
+						<a class="nav-link" href="https://github.com/ck3mp3r/context"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-github"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"></path></svg><span class="ms-2 visually-hidden">GitHub</span></a>
+					</li>
+				
+			
+		</ul>
+		<div class="collapse navbar-collapse order-4 order-md-1">
+			<ul class="navbar-nav main-nav me-auto order-5 order-md-2">
+				
+					
+				
+				
+				
+					
+						<li class="nav-item docs active">
+							<a class="nav-link" href="https://ck3mp3r.github.io/context/docs/getting-started/install/">Docs</a>
+						</li>
+					
+						<li class="nav-item">
+							<a class="nav-link" href="https://ck3mp3r.github.io/context/development/setup/">Development</a>
+						</li>
+					
+				
+			</ul>
+			<div class="break order-6 d-md-none"></div>
+			
+				<form class="navbar-form flex-grow-1 order-7 order-md-3">
+					<input id="userinput" class="form-control is-search" type="search" placeholder="Search docs..."
+						aria-label="Search docs..." autocomplete="off">
+					<div id="suggestions" class="shadow bg-white rounded"></div>
+				</form>
+			
+		</div>
+	</div>
+</header>
+
+
+
+  
+<div class="wrap container" role="document">
+  <div class="content">
+    <div class="row flex-xl-nowrap">
+	  
+<div class="col-lg-5 col-xl-4 docs-sidebar">
+	<nav class="docs-links" aria-label="Main navigation">
+			
+			
+			
+			
+					
+					
+					
+							<h3>Getting Started</h3>
+							<ul class="list-unstyled">
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/getting-started/install/">Install</a></li>
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/getting-started/quick-start/">Quick Start</a></li>
+							
+					</ul>
+					
+					
+					
+					
+							<h3>Usage</h3>
+							<ul class="list-unstyled">
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/usage/cli/">CLI</a></li>
+							
+					</ul>
+					
+					
+					
+					
+							<h3>Integration</h3>
+							<ul class="list-unstyled">
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/integration/mcp/">MCP</a></li>
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/integration/rest-api/">REST API</a></li>
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/integration/sync/">Sync</a></li>
+							
+					</ul>
+					
+					
+					
+					
+							<h3>Reference</h3>
+							<ul class="list-unstyled">
+							                           
+									<li><a class="docs-link active" href="https://ck3mp3r.github.io/context/docs/reference/data-model/">Data model</a></li>
+							
+					</ul>
+					
+					
+					
+					
+							<h3>Desktop app</h3>
+							<ul class="list-unstyled">
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/app/macos/">macOS app</a></li>
+							
+					</ul>
+					
+					
+					
+					
+							<h3>Other ways to install</h3>
+							<ul class="list-unstyled">
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/other-install/cli/">Install the CLI</a></li>
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/other-install/source/">Build from source</a></li>
+							
+					</ul>
+					
+					
+			
+	</nav>
+</div>
+
+	  
+  
+  <nav class="docs-toc d-none d-xl-block col-xl-3" aria-label="Secondary navigation">
+  	<div class="page-links">
+  			<h3>On this page</h3>
+  			<nav id="TableOfContents">
+  					<ul>
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/reference/data-model/#entities">Entities</a></li>
+  							
+  									<ul>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/docs/reference/data-model/#project">project</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/docs/reference/data-model/#repo">repo</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/docs/reference/data-model/#task-list">task_list</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/docs/reference/data-model/#task">task</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/docs/reference/data-model/#task-transition-log">task_transition_log</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/docs/reference/data-model/#note">note</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/docs/reference/data-model/#skill">skill</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/docs/reference/data-model/#skill-attachment">skill_attachment</a></li>
+  											
+  									</ul>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/reference/data-model/#relationship-tables">Relationship tables</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/reference/data-model/#tombstones">Tombstones</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/reference/data-model/#search">Search</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/reference/data-model/#sync-bookkeeping">Sync bookkeeping</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/reference/data-model/#migrations">Migrations</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/reference/data-model/#what-s-next">What&#x27;s next?</a></li>
+  							
+  							
+  					</ul>
+  			</nav>
+  	</div>
+  </nav>
+  
+
+      <main class="docs-content col-lg-11 col-xl-9">
+        <h1>Data model</h1>
+        
+        <p>c5t stores everything in one SQLite database. Eight tables hold the rows, five
+join tables link them, and six FTS5 tables make them searchable.</p>
+<p>Every ID is an 8-character lower-case hex string, and each table enforces it:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="sql"><span class="giallo-l"><span>id </span><span style="color: #CBA6F7;">TEXT PRIMARY KEY CHECK</span><span>(</span><span style="color: #CBA6F7;">length</span><span>(id) </span><span style="color: #94E2D5;">==</span><span style="color: #FAB387;"> 8</span><span>)</span></span></code></pre>
+<p>Timestamps are ISO 8601 text in the form <code>YYYY-MM-DD HH:MM:SS</code>. Tags are JSON
+arrays in a text column, such as <code>["rust", "async"]</code>.</p>
+<h2 id="entities">Entities</h2>
+<h3 id="project">project</h3>
+<table><thead><tr><th>Column</th><th>Type</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>id</code></td><td>TEXT</td><td>primary key</td></tr>
+<tr><td><code>title</code></td><td>TEXT</td><td>required</td></tr>
+<tr><td><code>description</code></td><td>TEXT</td><td>optional</td></tr>
+<tr><td><code>tags</code></td><td>TEXT</td><td>JSON array</td></tr>
+<tr><td><code>external_refs</code></td><td>TEXT</td><td>JSON array, required, default <code>[]</code></td></tr>
+<tr><td><code>created_at</code>, <code>updated_at</code></td><td>TEXT</td><td>timestamps</td></tr>
+<tr><td><code>deleted_at</code></td><td>TEXT</td><td>NULL while live</td></tr>
+</tbody></table>
+<h3 id="repo">repo</h3>
+<table><thead><tr><th>Column</th><th>Type</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>id</code></td><td>TEXT</td><td>primary key</td></tr>
+<tr><td><code>remote</code></td><td>TEXT</td><td>git remote, unique, required</td></tr>
+<tr><td><code>path</code></td><td>TEXT</td><td>last known local path</td></tr>
+<tr><td><code>tags</code></td><td>TEXT</td><td>JSON array</td></tr>
+<tr><td><code>created_at</code>, <code>updated_at</code></td><td>TEXT</td><td>timestamps</td></tr>
+<tr><td><code>deleted_at</code></td><td>TEXT</td><td>NULL while live</td></tr>
+</tbody></table>
+<h3 id="task-list">task_list</h3>
+<table><thead><tr><th>Column</th><th>Type</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>id</code></td><td>TEXT</td><td>primary key</td></tr>
+<tr><td><code>title</code></td><td>TEXT</td><td>required</td></tr>
+<tr><td><code>description</code></td><td>TEXT</td><td>optional</td></tr>
+<tr><td><code>notes</code></td><td>TEXT</td><td>Markdown progress notes</td></tr>
+<tr><td><code>tags</code></td><td>TEXT</td><td>JSON array</td></tr>
+<tr><td><code>external_refs</code></td><td>TEXT</td><td>JSON array, default <code>[]</code></td></tr>
+<tr><td><code>status</code></td><td>TEXT</td><td><code>active</code> or <code>archived</code></td></tr>
+<tr><td><code>project_id</code></td><td>TEXT</td><td>foreign key to <code>project</code>, required</td></tr>
+<tr><td><code>created_at</code>, <code>updated_at</code></td><td>TEXT</td><td>timestamps</td></tr>
+<tr><td><code>archived_at</code></td><td>TEXT</td><td>set when archived</td></tr>
+<tr><td><code>deleted_at</code></td><td>TEXT</td><td>NULL while live</td></tr>
+</tbody></table>
+<p>A task list belongs to exactly one project. The foreign key cascades on delete.</p>
+<h3 id="task">task</h3>
+<table><thead><tr><th>Column</th><th>Type</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>id</code></td><td>TEXT</td><td>primary key</td></tr>
+<tr><td><code>list_id</code></td><td>TEXT</td><td>foreign key to <code>task_list</code>, required</td></tr>
+<tr><td><code>parent_id</code></td><td>TEXT</td><td>foreign key to <code>task</code>, NULL for a root task</td></tr>
+<tr><td><code>title</code></td><td>TEXT</td><td>required, at most 500 characters</td></tr>
+<tr><td><code>description</code></td><td>TEXT</td><td>optional, at most 10,000 characters</td></tr>
+<tr><td><code>status</code></td><td>TEXT</td><td>one of six states</td></tr>
+<tr><td><code>priority</code></td><td>INTEGER</td><td>1 to 5, where 1 is highest</td></tr>
+<tr><td><code>tags</code></td><td>TEXT</td><td>JSON array, required</td></tr>
+<tr><td><code>external_refs</code></td><td>TEXT</td><td>JSON array, default <code>[]</code></td></tr>
+<tr><td><code>created_at</code>, <code>updated_at</code></td><td>TEXT</td><td>timestamps, required</td></tr>
+<tr><td><code>deleted_at</code></td><td>TEXT</td><td>NULL while live</td></tr>
+</tbody></table>
+<p>The status check accepts <code>backlog</code>, <code>todo</code>, <code>in_progress</code>, <code>review</code>, <code>done</code>, and
+<code>cancelled</code>. <code>parent_id</code> cascades, so deleting a parent task removes its
+subtasks.</p>
+<h3 id="task-transition-log">task_transition_log</h3>
+<table><thead><tr><th>Column</th><th>Type</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>id</code></td><td>TEXT</td><td>primary key</td></tr>
+<tr><td><code>task_id</code></td><td>TEXT</td><td>foreign key to <code>task</code>, required</td></tr>
+<tr><td><code>status</code></td><td>TEXT</td><td>the status that was entered</td></tr>
+<tr><td><code>transitioned_at</code></td><td>TEXT</td><td>timestamp, default <code>now</code></td></tr>
+</tbody></table>
+<p>Every status change adds a row. The <code>started_at</code> and <code>completed_at</code> columns are
+gone; the log replaces them. This is the only syncable table without
+<code>updated_at</code>, so an import upserts its values directly.</p>
+<h3 id="note">note</h3>
+<table><thead><tr><th>Column</th><th>Type</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>id</code></td><td>TEXT</td><td>primary key</td></tr>
+<tr><td><code>title</code></td><td>TEXT</td><td>required</td></tr>
+<tr><td><code>content</code></td><td>TEXT</td><td>Markdown, required</td></tr>
+<tr><td><code>tags</code></td><td>TEXT</td><td>JSON array</td></tr>
+<tr><td><code>parent_id</code></td><td>TEXT</td><td>foreign key to <code>note</code>, NULL for a root note</td></tr>
+<tr><td><code>idx</code></td><td>INTEGER</td><td>manual order among siblings, lower first</td></tr>
+<tr><td><code>status</code></td><td>TEXT</td><td><code>active</code> or <code>archived</code></td></tr>
+<tr><td><code>created_at</code>, <code>updated_at</code></td><td>TEXT</td><td>timestamps</td></tr>
+<tr><td><code>archived_at</code></td><td>TEXT</td><td>set when archived</td></tr>
+<tr><td><code>deleted_at</code></td><td>TEXT</td><td>NULL while live</td></tr>
+</tbody></table>
+<p>Archive is a live state: an archived note is still exported and still
+searchable. It is independent of <code>deleted_at</code>.</p>
+<h3 id="skill">skill</h3>
+<table><thead><tr><th>Column</th><th>Type</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>id</code></td><td>TEXT</td><td>primary key</td></tr>
+<tr><td><code>name</code></td><td>TEXT</td><td>required, from the frontmatter</td></tr>
+<tr><td><code>description</code></td><td>TEXT</td><td>required, from the frontmatter</td></tr>
+<tr><td><code>content</code></td><td>TEXT</td><td>the whole <code>SKILL.md</code>: frontmatter plus body</td></tr>
+<tr><td><code>tags</code></td><td>TEXT</td><td>JSON array</td></tr>
+<tr><td><code>source</code>, <code>source_subpath</code></td><td>TEXT</td><td>where an import came from; NULL when unknown</td></tr>
+<tr><td><code>created_at</code>, <code>updated_at</code></td><td>TEXT</td><td>timestamps</td></tr>
+<tr><td><code>deleted_at</code></td><td>TEXT</td><td>NULL while live</td></tr>
+</tbody></table>
+<p>The <code>content</code> column holds the file exactly as written. <code>name</code> and <code>description</code>
+are copies extracted for indexing and search. An agent parses the frontmatter
+from <code>content</code>, so a new frontmatter field needs no schema change.</p>
+<h3 id="skill-attachment">skill_attachment</h3>
+<table><thead><tr><th>Column</th><th>Type</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>id</code></td><td>TEXT</td><td>primary key</td></tr>
+<tr><td><code>skill_id</code></td><td>TEXT</td><td>foreign key to <code>skill</code>, required</td></tr>
+<tr><td><code>type</code></td><td>TEXT</td><td><code>script</code>, <code>reference</code>, or <code>asset</code></td></tr>
+<tr><td><code>filename</code></td><td>TEXT</td><td>relative file name</td></tr>
+<tr><td><code>content</code></td><td>TEXT</td><td>base64-encoded file bytes</td></tr>
+<tr><td><code>content_hash</code></td><td>TEXT</td><td>SHA-256 of the content, for cache invalidation</td></tr>
+<tr><td><code>mime_type</code></td><td>TEXT</td><td>optional</td></tr>
+<tr><td><code>created_at</code>, <code>updated_at</code></td><td>TEXT</td><td>timestamps</td></tr>
+<tr><td><code>deleted_at</code></td><td>TEXT</td><td>NULL while live</td></tr>
+</tbody></table>
+<p><code>UNIQUE(skill_id, type, filename)</code> keeps one file per type and name. Attachments
+are extracted to the skills cache by <code>skill enable</code>.</p>
+<h2 id="relationship-tables">Relationship tables</h2>
+<p>Each join table holds a pair of IDs as its primary key:</p>
+<table><thead><tr><th>Table</th><th>Links</th></tr></thead><tbody>
+<tr><td><code>project_repo</code></td><td>project to repo</td></tr>
+<tr><td><code>project_note</code></td><td>project to note</td></tr>
+<tr><td><code>task_list_repo</code></td><td>task list to repo</td></tr>
+<tr><td><code>note_repo</code></td><td>note to repo</td></tr>
+<tr><td><code>project_skill</code></td><td>project to skill</td></tr>
+</tbody></table>
+<p>Every foreign key in these tables cascades on delete.</p>
+<h2 id="tombstones">Tombstones</h2>
+<p>c5t does not hard-delete an entity during normal operation. Each entity table
+carries <code>deleted_at</code>:</p>
+<ul>
+<li><code>NULL</code> means the row is live.</li>
+<li>A timestamp marks a tombstone. Reads and searches skip it; sync keeps it.</li>
+</ul>
+<p>Delete sets the column and leaves the row in place. Restore clears the column.
+The tombstone is what carries the deletion to another machine; see the
+<a href="https://ck3mp3r.github.io/context/docs/integration/sync/">sync page</a> for how tombstones propagate and when
+they are purged.</p>
+<h2 id="search">Search</h2>
+<p>Six FTS5 virtual tables index the rows:</p>
+<table><thead><tr><th>Table</th><th>Indexed fields</th></tr></thead><tbody>
+<tr><td><code>project_fts</code></td><td>title, description, tags, external refs</td></tr>
+<tr><td><code>task_list_fts</code></td><td>title, description, notes, tags, external refs</td></tr>
+<tr><td><code>task_fts</code></td><td>title, description, tags, external refs</td></tr>
+<tr><td><code>repo_fts</code></td><td>remote, path, tags</td></tr>
+<tr><td><code>note_fts</code></td><td>title, content, tags</td></tr>
+<tr><td><code>skill_fts</code></td><td>name, description, content, tags</td></tr>
+</tbody></table>
+<p>Triggers keep each index in step with its table. The triggers index a row only
+while <code>deleted_at IS NULL</code> and remove the entry when a row is soft-deleted, so a
+search never returns a tombstone. Restoring a note re-inserts its entry.</p>
+<p><code>note_fts</code> is an external-content table over <code>note</code>, so it uses the FTS5
+<code>delete</code> command instead of a direct row delete.</p>
+<h2 id="sync-bookkeeping">Sync bookkeeping</h2>
+<p><code>sync_state</code> holds exactly one row, with <code>id = 1</code>:</p>
+<table><thead><tr><th>Column</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>last_synced_at</code></td><td>cutoff of the last successful export</td></tr>
+<tr><td><code>last_full_sync_at</code></td><td>when the last full export ran</td></tr>
+<tr><td><code>schema_version</code></td><td>schema version that produced the cutoff</td></tr>
+</tbody></table>
+<p>A schema change resets <code>last_synced_at</code> to NULL, so the next export reports
+every row as changed.</p>
+<h2 id="migrations">Migrations</h2>
+<p>The SQL lives in <code>crates/context-db/data/sql/sqlite/migrations/</code>. SQLx applies
+the pending files on startup and records them in the <code>_sqlx_migrations</code> table.</p>
+<p>The schema version is the highest <code>YYYYMMDDHHMMSS</code> prefix in that directory.</p>
+<h2 id="what-s-next">What's next?</h2>
+<ul>
+<li><a href="https://ck3mp3r.github.io/context/docs/integration/sync/">Sync</a> — how the tables travel between machines.</li>
+<li><a href="https://ck3mp3r.github.io/context/docs/integration/rest-api/">REST API</a> — the JSON shape of these rows.</li>
+<li><a href="https://ck3mp3r.github.io/context/docs/integration/mcp/">MCP</a> — the tool surface over the same rows.</li>
+</ul>
+
+        
+        
+<div class="docs-navigation d-flex justify-content-between">
+  
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+          
+        
+      
+        
+        
+          
+        
+      
+        
+        
+          
+        
+      
+        
+        
+          
+            
+              
+              <a href="https:&#x2F;&#x2F;ck3mp3r.github.io&#x2F;context&#x2F;docs&#x2F;integration&#x2F;sync&#x2F;">
+                <div class="card my-1">
+                  <div class="card-body py-2">
+                    &larr; Sync
+                  </div>
+                </div>
+              </a>
+            
+            
+            
+          
+        
+      
+        
+        
+          
+        
+      
+        
+        
+          
+        
+      
+    
+  
+
+  
+  
+  
+  
+  
+    
+    
+    
+      
+      
+        
+      
+    
+      
+      
+        
+      
+    
+      
+      
+        
+      
+    
+      
+      
+        
+      
+    
+      
+      
+        
+          
+          
+          <a class="ms-auto" href="https:&#x2F;&#x2F;ck3mp3r.github.io&#x2F;context&#x2F;docs&#x2F;app&#x2F;macos&#x2F;">
+            <div class="card my-1">
+              <div class="card-body py-2">
+                macOS app &rarr;
+              </div>
+            </div>
+          </a>
+          
+          
+          
+        
+      
+    
+      
+      
+        
+      
+    
+  
+</div>
+
+      </main>
+    </div>
+  </div>
+</div>
+
+
+  
+    
+<footer class="footer text-muted">
+	<div class="container">
+		<div class="row">
+			<div class="col-lg-8 order-last order-lg-first">
+				<ul class="list-inline">
+					
+						<li class="list-inline-item"> </li>
+					
+				</ul>
+			</div>
+			<div class="col-lg-8 order-first order-lg-last text-lg-end">
+				<ul class="list-inline">
+					
+				</ul>
+			</div>
+		</div>
+	</div>
+</footer>
+
+  
+
+  
+<script type="text/javascript" src="https://ck3mp3r.github.io/context/js/main.js" defer></script>
+
+  <script type="text/javascript" src="https://ck3mp3r.github.io/context/plugins/elasticlunr.min.js" defer></script>
+  <script type="text/javascript" src="https://ck3mp3r.github.io/context/search_index.en.js" defer></script>
+  <script type="text/javascript" src="https://ck3mp3r.github.io/context/js/search.js" defer></script>
+
+  
+</body>
+</html>

@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="x-ua-compatible" content="ie=edge">
+<meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+
+  <link rel="preload" as="font" href="https://ck3mp3r.github.io/context/fonts/vendor/jost/jost-v4-latin-regular.woff2" type="font/woff2" crossorigin>
+  <link rel="preload" as="font" href="https://ck3mp3r.github.io/context/fonts/vendor/jost/jost-v4-latin-700.woff2"  type="font/woff2" crossorigin>
+
+
+<link rel="stylesheet" href="https://ck3mp3r.github.io/context/main.css">
+
+
+
+  
+  
+    
+  
+
+  
+  
+    
+    
+  
+  
+  
+    
+  
+  
+  
+  
+    
+  
+  
+  
+
+
+  <meta name="robots" content="index, follow">
+  <meta name="googlebot" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+  <meta name="bingbot" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+
+
+	
+
+
+	
+
+<title>REST API | c5t</title>
+<meta name="description" content="The HTTP surface under &#x2F;api&#x2F;v1: endpoints, parameters, and example requests.">
+<link rel="canonical" href="https://ck3mp3r.github.io/context/docs/integration/rest-api/">
+
+
+
+
+
+
+
+
+
+
+<script type="application/ld+json">
+  {
+    "@context": "http://schema.org",
+    "@type": "BreadcrumbList",
+    
+      
+      
+        
+        
+        
+        
+        
+        
+        
+        
+          {
+            "@type": "ListItem",
+            "position":  1 ,
+            "name": "Home",
+            "item": "https://ck3mp3r.github.io/context/"
+          },
+          
+          
+          {
+            "@type": "ListItem",
+            "position":  2 ,
+            "name": "Docs",
+            "item": "https://ck3mp3r.github.io/context/docs/"
+          },
+        
+      
+        
+        
+        
+        
+        
+        
+        
+        
+          
+          
+          {
+            "@type": "ListItem",
+            "position":  3 ,
+            "name": "Integration",
+            "item": "https://ck3mp3r.github.io/context/docs/integration/"
+          },
+        
+      
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+          
+          
+          {
+            "@type": "ListItem",
+            "position":  4 ,
+            "name": "Rest Api",
+            "item": "https://ck3mp3r.github.io/context/docs/integration/rest-api/"
+          },
+        
+      
+    
+  }
+</script>
+
+
+
+
+
+
+  <meta name="theme-color" content="#fff">
+  <link rel="apple-touch-icon" sizes="180x180" href="https://ck3mp3r.github.io/context/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="https://ck3mp3r.github.io/context/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="https://ck3mp3r.github.io/context/favicon-16x16.png">
+  
+    <link rel="manifest" href="https://ck3mp3r.github.io/context/site.webmanifest" crossorigin>
+  
+
+
+  
+
+</head>
+
+  
+
+<body class="docs single">
+  
+  
+  
+  
+<div class="header-bar fixed-top"></div>
+<header class="navbar fixed-top navbar-expand-md navbar-light">
+	<div class="container">
+		<input class="menu-btn order-0" type="checkbox" id="menu-btn">
+		<label class="menu-icon d-md-none" for="menu-btn"><span class="navicon"></span></label>
+		<a class="navbar-brand order-1 order-md-0 me-auto" href="https://ck3mp3r.github.io/context/">c5t</a>
+		<button id="mode" class="btn btn-link order-2 order-md-4" type="button" aria-label="Toggle mode">
+			<span class="toggle-dark"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-moon"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg></span>
+			<span class="toggle-light"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-sun"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg></span>
+		</button>
+		<ul class="navbar-nav fork-me order-3 order-md-5">
+			
+				
+					<li class="nav-item">
+						<a class="nav-link" href="https://github.com/ck3mp3r/context"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-github"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"></path></svg><span class="ms-2 visually-hidden">GitHub</span></a>
+					</li>
+				
+			
+		</ul>
+		<div class="collapse navbar-collapse order-4 order-md-1">
+			<ul class="navbar-nav main-nav me-auto order-5 order-md-2">
+				
+					
+				
+				
+				
+					
+						<li class="nav-item docs active">
+							<a class="nav-link" href="https://ck3mp3r.github.io/context/docs/getting-started/install/">Docs</a>
+						</li>
+					
+						<li class="nav-item">
+							<a class="nav-link" href="https://ck3mp3r.github.io/context/development/setup/">Development</a>
+						</li>
+					
+				
+			</ul>
+			<div class="break order-6 d-md-none"></div>
+			
+				<form class="navbar-form flex-grow-1 order-7 order-md-3">
+					<input id="userinput" class="form-control is-search" type="search" placeholder="Search docs..."
+						aria-label="Search docs..." autocomplete="off">
+					<div id="suggestions" class="shadow bg-white rounded"></div>
+				</form>
+			
+		</div>
+	</div>
+</header>
+
+
+
+  
+<div class="wrap container" role="document">
+  <div class="content">
+    <div class="row flex-xl-nowrap">
+	  
+<div class="col-lg-5 col-xl-4 docs-sidebar">
+	<nav class="docs-links" aria-label="Main navigation">
+			
+			
+			
+			
+					
+					
+					
+							<h3>Getting Started</h3>
+							<ul class="list-unstyled">
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/getting-started/install/">Install</a></li>
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/getting-started/quick-start/">Quick Start</a></li>
+							
+					</ul>
+					
+					
+					
+					
+							<h3>Usage</h3>
+							<ul class="list-unstyled">
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/usage/cli/">CLI</a></li>
+							
+					</ul>
+					
+					
+					
+					
+							<h3>Integration</h3>
+							<ul class="list-unstyled">
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/integration/mcp/">MCP</a></li>
+							                           
+									<li><a class="docs-link active" href="https://ck3mp3r.github.io/context/docs/integration/rest-api/">REST API</a></li>
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/integration/sync/">Sync</a></li>
+							
+					</ul>
+					
+					
+					
+					
+							<h3>Reference</h3>
+							<ul class="list-unstyled">
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/reference/data-model/">Data model</a></li>
+							
+					</ul>
+					
+					
+					
+					
+							<h3>Desktop app</h3>
+							<ul class="list-unstyled">
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/app/macos/">macOS app</a></li>
+							
+					</ul>
+					
+					
+					
+					
+							<h3>Other ways to install</h3>
+							<ul class="list-unstyled">
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/other-install/cli/">Install the CLI</a></li>
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/other-install/source/">Build from source</a></li>
+							
+					</ul>
+					
+					
+			
+	</nav>
+</div>
+
+	  
+  
+  <nav class="docs-toc d-none d-xl-block col-xl-3" aria-label="Secondary navigation">
+  	<div class="page-links">
+  			<h3>On this page</h3>
+  			<nav id="TableOfContents">
+  					<ul>
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/integration/rest-api/#system">System</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/integration/rest-api/#projects">Projects</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/integration/rest-api/#repositories">Repositories</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/integration/rest-api/#task-lists">Task lists</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/integration/rest-api/#tasks">Tasks</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/integration/rest-api/#notes">Notes</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/integration/rest-api/#skills">Skills</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/integration/rest-api/#sync">Sync</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/integration/rest-api/#settings-and-updates">Settings and updates</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/integration/rest-api/#list-parameters">List parameters</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/integration/rest-api/#example-requests">Example requests</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/integration/rest-api/#what-s-next">What&#x27;s next?</a></li>
+  							
+  							
+  					</ul>
+  			</nav>
+  	</div>
+  </nav>
+  
+
+      <main class="docs-content col-lg-11 col-xl-9">
+        <h1>REST API</h1>
+        
+        <p>The API server answers on <code>http://localhost:3737</code>. The OpenAPI description at
+<code>/docs</code> is off by default; start the server with <code>--docs</code> to serve it:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> api --docs</span></span></code></pre>
+<p>A debug build binds 3738 and uses the development database. A release build
+binds 3737.</p>
+<h2 id="system">System</h2>
+<table><thead><tr><th>Method</th><th>Path</th><th>Purpose</th></tr></thead><tbody>
+<tr><td><code>GET</code></td><td><code>/health</code></td><td>health check, returns <code>{"status":"ok"}</code></td></tr>
+<tr><td><code>GET</code></td><td><code>/ws</code></td><td>WebSocket for live updates</td></tr>
+</tbody></table>
+<h2 id="projects">Projects</h2>
+<table><thead><tr><th>Method</th><th>Path</th><th>Purpose</th></tr></thead><tbody>
+<tr><td><code>GET</code></td><td><code>/api/v1/projects</code></td><td>list projects</td></tr>
+<tr><td><code>POST</code></td><td><code>/api/v1/projects</code></td><td>create a project (201)</td></tr>
+<tr><td><code>GET</code></td><td><code>/api/v1/projects/:id</code></td><td>get a project</td></tr>
+<tr><td><code>PUT</code></td><td><code>/api/v1/projects/:id</code></td><td>replace a project</td></tr>
+<tr><td><code>PATCH</code></td><td><code>/api/v1/projects/:id</code></td><td>update named fields</td></tr>
+<tr><td><code>DELETE</code></td><td><code>/api/v1/projects/:id</code></td><td>soft delete a project</td></tr>
+<tr><td><code>POST</code></td><td><code>/api/v1/projects/:id/restore</code></td><td>restore a deleted project</td></tr>
+</tbody></table>
+<h2 id="repositories">Repositories</h2>
+<table><thead><tr><th>Method</th><th>Path</th><th>Purpose</th></tr></thead><tbody>
+<tr><td><code>GET</code></td><td><code>/api/v1/repos</code></td><td>list repositories</td></tr>
+<tr><td><code>POST</code></td><td><code>/api/v1/repos</code></td><td>register a repository</td></tr>
+<tr><td><code>GET</code></td><td><code>/api/v1/repos/:id</code></td><td>get a repository</td></tr>
+<tr><td><code>PUT</code></td><td><code>/api/v1/repos/:id</code></td><td>replace a repository</td></tr>
+<tr><td><code>PATCH</code></td><td><code>/api/v1/repos/:id</code></td><td>update named fields</td></tr>
+<tr><td><code>DELETE</code></td><td><code>/api/v1/repos/:id</code></td><td>soft delete a repository</td></tr>
+<tr><td><code>POST</code></td><td><code>/api/v1/repos/:id/restore</code></td><td>restore a deleted repository</td></tr>
+</tbody></table>
+<h2 id="task-lists">Task lists</h2>
+<table><thead><tr><th>Method</th><th>Path</th><th>Purpose</th></tr></thead><tbody>
+<tr><td><code>GET</code></td><td><code>/api/v1/task-lists</code></td><td>list task lists (filter by status, tags, project)</td></tr>
+<tr><td><code>POST</code></td><td><code>/api/v1/task-lists</code></td><td>create a task list</td></tr>
+<tr><td><code>GET</code></td><td><code>/api/v1/task-lists/:id</code></td><td>get a task list with its relationships</td></tr>
+<tr><td><code>PUT</code></td><td><code>/api/v1/task-lists/:id</code></td><td>replace a task list</td></tr>
+<tr><td><code>PATCH</code></td><td><code>/api/v1/task-lists/:id</code></td><td>update named fields</td></tr>
+<tr><td><code>DELETE</code></td><td><code>/api/v1/task-lists/:id</code></td><td>soft delete a task list</td></tr>
+<tr><td><code>POST</code></td><td><code>/api/v1/task-lists/:id/restore</code></td><td>restore a deleted task list</td></tr>
+<tr><td><code>GET</code></td><td><code>/api/v1/task-lists/:id/stats</code></td><td>task counts by status</td></tr>
+</tbody></table>
+<h2 id="tasks">Tasks</h2>
+<table><thead><tr><th>Method</th><th>Path</th><th>Purpose</th></tr></thead><tbody>
+<tr><td><code>GET</code></td><td><code>/api/v1/task-lists/:list_id/tasks</code></td><td>list the tasks of one list</td></tr>
+<tr><td><code>POST</code></td><td><code>/api/v1/task-lists/:list_id/tasks</code></td><td>create a task in that list</td></tr>
+<tr><td><code>GET</code></td><td><code>/api/v1/tasks/:id</code></td><td>get a task</td></tr>
+<tr><td><code>PUT</code></td><td><code>/api/v1/tasks/:id</code></td><td>replace a task</td></tr>
+<tr><td><code>PATCH</code></td><td><code>/api/v1/tasks/:id</code></td><td>update named fields</td></tr>
+<tr><td><code>DELETE</code></td><td><code>/api/v1/tasks/:id</code></td><td>soft delete a task</td></tr>
+<tr><td><code>POST</code></td><td><code>/api/v1/tasks/:id/restore</code></td><td>restore a deleted task</td></tr>
+<tr><td><code>GET</code></td><td><code>/api/v1/tasks/:id/transitions</code></td><td>read the transition log</td></tr>
+<tr><td><code>POST</code></td><td><code>/api/v1/tasks/:id/transitions</code></td><td>transition the task status</td></tr>
+</tbody></table>
+<p>The transition body names the target status:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">curl</span><span style="color: #A6E3A1;"> -X POST http://localhost:3737/api/v1/tasks/abc12345/transitions</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  -H &quot;Content-Type: application/json&quot;</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  -d &#39;{&quot;status&quot;: &quot;in_progress&quot;}&#39;</span></span></code></pre>
+<p>The status is one of <code>backlog</code>, <code>todo</code>, <code>in_progress</code>, <code>review</code>, <code>done</code>, or
+<code>cancelled</code>. Two guards apply: <code>review</code> requires <code>in_progress</code>, and <code>done</code>
+requires <code>review</code>.</p>
+<h2 id="notes">Notes</h2>
+<table><thead><tr><th>Method</th><th>Path</th><th>Purpose</th></tr></thead><tbody>
+<tr><td><code>GET</code></td><td><code>/api/v1/notes</code></td><td>list notes (filter by tags, type, status, project; FTS5 via <code>q</code>)</td></tr>
+<tr><td><code>POST</code></td><td><code>/api/v1/notes</code></td><td>create a note</td></tr>
+<tr><td><code>GET</code></td><td><code>/api/v1/notes/:id</code></td><td>get a note</td></tr>
+<tr><td><code>PUT</code></td><td><code>/api/v1/notes/:id</code></td><td>replace a note</td></tr>
+<tr><td><code>PATCH</code></td><td><code>/api/v1/notes/:id</code></td><td>update named fields</td></tr>
+<tr><td><code>DELETE</code></td><td><code>/api/v1/notes/:id</code></td><td>soft delete a note</td></tr>
+<tr><td><code>POST</code></td><td><code>/api/v1/notes/:id/restore</code></td><td>restore a deleted note</td></tr>
+</tbody></table>
+<p>Full-text search runs through the list endpoint. <code>include_content</code> defaults to
+<code>false</code>, so add it when you need the bodies:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">curl</span><span style="color: #A6E3A1;"> &quot;http://localhost:3737/api/v1/notes?q=rust+AND+async&amp;include_content=true&quot;</span></span></code></pre><h2 id="skills">Skills</h2>
+<table><thead><tr><th>Method</th><th>Path</th><th>Purpose</th></tr></thead><tbody>
+<tr><td><code>GET</code></td><td><code>/api/v1/skills</code></td><td>list skills (filter by tags, project; FTS5 via <code>q</code>)</td></tr>
+<tr><td><code>POST</code></td><td><code>/api/v1/skills</code></td><td>create a skill</td></tr>
+<tr><td><code>POST</code></td><td><code>/api/v1/skills/import</code></td><td>import a skill from a path, git repo, or archive URL</td></tr>
+<tr><td><code>GET</code></td><td><code>/api/v1/skills/:id</code></td><td>get a skill with its full <code>SKILL.md</code></td></tr>
+<tr><td><code>PUT</code></td><td><code>/api/v1/skills/:id</code></td><td>replace a skill</td></tr>
+<tr><td><code>PATCH</code></td><td><code>/api/v1/skills/:id</code></td><td>update tags and project links</td></tr>
+<tr><td><code>POST</code></td><td><code>/api/v1/skills/:id_or_name/enable</code></td><td>extract the attachments to the cache</td></tr>
+<tr><td><code>POST</code></td><td><code>/api/v1/skills/:id_or_name/disable</code></td><td>remove the cached files</td></tr>
+<tr><td><code>POST</code></td><td><code>/api/v1/skills/:id/refresh</code></td><td>re-read the skill from its source</td></tr>
+<tr><td><code>DELETE</code></td><td><code>/api/v1/skills/:id</code></td><td>soft delete a skill</td></tr>
+<tr><td><code>POST</code></td><td><code>/api/v1/skills/:id/restore</code></td><td>restore a deleted skill</td></tr>
+</tbody></table>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Import a skill from a local directory</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">curl</span><span style="color: #A6E3A1;"> -X POST http://localhost:3737/api/v1/skills/import</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  -H &quot;Content-Type: application/json&quot;</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  -d &#39;{</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">    &quot;source&quot;: &quot;./path/to/skill&quot;,</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">    &quot;tags&quot;: [&quot;deployment&quot;, &quot;kubernetes&quot;],</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">    &quot;project_ids&quot;: [&quot;abc12345&quot;],</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">    &quot;update&quot;: false</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  }&#39;</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Import a skill from a git repository</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">curl</span><span style="color: #A6E3A1;"> -X POST http://localhost:3737/api/v1/skills/import</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  -H &quot;Content-Type: application/json&quot;</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  -d &#39;{</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">    &quot;source&quot;: &quot;git+https://github.com/user/skills-repo&quot;,</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">    &quot;path&quot;: &quot;deploy-k8s&quot;,</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">    &quot;tags&quot;: [&quot;deployment&quot;, &quot;kubernetes&quot;],</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">    &quot;update&quot;: true</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  }&#39;</span></span></code></pre><h2 id="sync">Sync</h2>
+<table><thead><tr><th>Method</th><th>Path</th><th>Purpose</th></tr></thead><tbody>
+<tr><td><code>GET</code></td><td><code>/api/v1/sync/status</code></td><td>initialization, remote, counts</td></tr>
+<tr><td><code>POST</code></td><td><code>/api/v1/sync/init</code></td><td>initialize the sync repository</td></tr>
+<tr><td><code>POST</code></td><td><code>/api/v1/sync/export</code></td><td>export the database to JSONL and commit</td></tr>
+<tr><td><code>POST</code></td><td><code>/api/v1/sync/import</code></td><td>import the JSONL files into the database</td></tr>
+<tr><td><code>POST</code></td><td><code>/api/v1/sync/enable</code></td><td>re-enable sync</td></tr>
+<tr><td><code>POST</code></td><td><code>/api/v1/sync/disable</code></td><td>disable sync</td></tr>
+<tr><td><code>POST</code></td><td><code>/api/v1/sync/remote</code></td><td>set the git remote</td></tr>
+</tbody></table>
+<h2 id="settings-and-updates">Settings and updates</h2>
+<table><thead><tr><th>Method</th><th>Path</th><th>Purpose</th></tr></thead><tbody>
+<tr><td><code>GET</code></td><td><code>/api/v1/settings</code></td><td>stored settings, defaults, and running values</td></tr>
+<tr><td><code>PUT</code></td><td><code>/api/v1/settings</code></td><td>write stored settings</td></tr>
+<tr><td><code>GET</code></td><td><code>/api/v1/update/status</code></td><td>updater state</td></tr>
+<tr><td><code>POST</code></td><td><code>/api/v1/update/check</code></td><td>check for a release, body <code>{"manual": true}</code></td></tr>
+<tr><td><code>POST</code></td><td><code>/api/v1/update/install</code></td><td>download, verify, and stage the release</td></tr>
+<tr><td><code>POST</code></td><td><code>/api/v1/update/restart</code></td><td>restart into the staged release</td></tr>
+</tbody></table>
+<h2 id="list-parameters">List parameters</h2>
+<p>Every list endpoint takes the same paging parameters:</p>
+<table><thead><tr><th>Parameter</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>limit</code></td><td>maximum number of items</td></tr>
+<tr><td><code>offset</code></td><td>number of items to skip</td></tr>
+<tr><td><code>sort</code></td><td>field to sort by</td></tr>
+<tr><td><code>order</code></td><td><code>asc</code> or <code>desc</code></td></tr>
+<tr><td><code>tags</code></td><td>comma-separated tags; a row matches any of them</td></tr>
+<tr><td><code>q</code></td><td>FTS5 query where the endpoint supports search</td></tr>
+</tbody></table>
+<p>A list response carries the page and the total:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="json"><span class="giallo-l"><span style="color: #9399B2;">{</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">  &quot;</span><span style="color: #89B4FA;">items</span><span style="color: #9399B2;">&quot;: [],</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">  &quot;</span><span style="color: #89B4FA;">total</span><span style="color: #9399B2;">&quot;:</span><span style="color: #FAB387;"> 0</span><span style="color: #9399B2;">,</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">  &quot;</span><span style="color: #89B4FA;">limit</span><span style="color: #9399B2;">&quot;:</span><span style="color: #FAB387;"> 10</span><span style="color: #9399B2;">,</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">  &quot;</span><span style="color: #89B4FA;">offset</span><span style="color: #9399B2;">&quot;:</span><span style="color: #FAB387;"> 0</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">}</span></span></code></pre><h2 id="example-requests">Example requests</h2>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Create a project</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">curl</span><span style="color: #A6E3A1;"> -X POST http://localhost:3737/api/v1/projects</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  -H &quot;Content-Type: application/json&quot;</span><span style="color: #F5C2E7;"> \</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">  -d &#39;{&quot;title&quot;: &quot;My Project&quot;, &quot;description&quot;: &quot;Project description&quot;}&#39;</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># List active task lists</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">curl</span><span style="color: #A6E3A1;"> http://localhost:3737/api/v1/task-lists?status=active</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Search notes</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">curl</span><span style="color: #A6E3A1;"> &quot;http://localhost:3737/api/v1/notes?q=rust+async&quot;</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Search skills</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">curl</span><span style="color: #A6E3A1;"> &quot;http://localhost:3737/api/v1/skills?q=kubernetes+deployment&quot;</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Read the task counts of one task list</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">curl</span><span style="color: #A6E3A1;"> http://localhost:3737/api/v1/task-lists/abc12345/stats</span></span></code></pre>
+<p>An error response carries a single <code>error</code> string:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="json"><span class="giallo-l"><span style="color: #9399B2;">{</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">  &quot;</span><span style="color: #89B4FA;">error</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;"> &quot;Entity not found: project with id &#39;zzzzzzzz&#39;&quot;</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">}</span></span></code></pre><h2 id="what-s-next">What's next?</h2>
+<ul>
+<li><a href="https://ck3mp3r.github.io/context/docs/integration/mcp/">MCP</a> — the same store as MCP tools.</li>
+<li><a href="https://ck3mp3r.github.io/context/docs/integration/sync/">Sync</a> — the git-backed export and import.</li>
+<li><a href="https://ck3mp3r.github.io/context/docs/reference/data-model/">Data model</a> — the rows these endpoints return.</li>
+</ul>
+
+        
+        
+<div class="docs-navigation d-flex justify-content-between">
+  
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+          
+        
+      
+        
+        
+          
+        
+      
+        
+        
+          
+        
+      
+        
+        
+          
+        
+      
+        
+        
+          
+            
+              
+              <a href="https:&#x2F;&#x2F;ck3mp3r.github.io&#x2F;context&#x2F;docs&#x2F;usage&#x2F;cli&#x2F;">
+                <div class="card my-1">
+                  <div class="card-body py-2">
+                    &larr; CLI
+                  </div>
+                </div>
+              </a>
+            
+            
+            
+          
+        
+      
+        
+        
+          
+        
+      
+    
+  
+
+  
+  
+  
+  
+  
+    
+    
+    
+      
+      
+        
+      
+    
+      
+      
+        
+      
+    
+      
+      
+        
+      
+    
+      
+      
+        
+          
+          
+          <a class="ms-auto" href="https:&#x2F;&#x2F;ck3mp3r.github.io&#x2F;context&#x2F;docs&#x2F;reference&#x2F;data-model&#x2F;">
+            <div class="card my-1">
+              <div class="card-body py-2">
+                Data model &rarr;
+              </div>
+            </div>
+          </a>
+          
+          
+          
+        
+      
+    
+      
+      
+        
+      
+    
+      
+      
+        
+      
+    
+  
+</div>
+
+      </main>
+    </div>
+  </div>
+</div>
+
+
+  
+    
+<footer class="footer text-muted">
+	<div class="container">
+		<div class="row">
+			<div class="col-lg-8 order-last order-lg-first">
+				<ul class="list-inline">
+					
+						<li class="list-inline-item"> </li>
+					
+				</ul>
+			</div>
+			<div class="col-lg-8 order-first order-lg-last text-lg-end">
+				<ul class="list-inline">
+					
+				</ul>
+			</div>
+		</div>
+	</div>
+</footer>
+
+  
+
+  
+<script type="text/javascript" src="https://ck3mp3r.github.io/context/js/main.js" defer></script>
+
+  <script type="text/javascript" src="https://ck3mp3r.github.io/context/plugins/elasticlunr.min.js" defer></script>
+  <script type="text/javascript" src="https://ck3mp3r.github.io/context/search_index.en.js" defer></script>
+  <script type="text/javascript" src="https://ck3mp3r.github.io/context/js/search.js" defer></script>
+
+  
+</body>
+</html>

@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="x-ua-compatible" content="ie=edge">
+<meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+
+  <link rel="preload" as="font" href="https://ck3mp3r.github.io/context/fonts/vendor/jost/jost-v4-latin-regular.woff2" type="font/woff2" crossorigin>
+  <link rel="preload" as="font" href="https://ck3mp3r.github.io/context/fonts/vendor/jost/jost-v4-latin-700.woff2"  type="font/woff2" crossorigin>
+
+
+<link rel="stylesheet" href="https://ck3mp3r.github.io/context/main.css">
+
+
+
+  
+  
+    
+  
+
+  
+  
+    
+    
+  
+  
+  
+    
+  
+  
+  
+  
+    
+  
+  
+  
+
+
+  <meta name="robots" content="index, follow">
+  <meta name="googlebot" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+  <meta name="bingbot" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+
+
+	
+
+
+	
+
+<title>Sync | c5t</title>
+<meta name="description" content="Share one c5t store across machines through a private git repository.">
+<link rel="canonical" href="https://ck3mp3r.github.io/context/docs/integration/sync/">
+
+
+
+
+
+
+
+
+
+
+<script type="application/ld+json">
+  {
+    "@context": "http://schema.org",
+    "@type": "BreadcrumbList",
+    
+      
+      
+        
+        
+        
+        
+        
+        
+        
+        
+          {
+            "@type": "ListItem",
+            "position":  1 ,
+            "name": "Home",
+            "item": "https://ck3mp3r.github.io/context/"
+          },
+          
+          
+          {
+            "@type": "ListItem",
+            "position":  2 ,
+            "name": "Docs",
+            "item": "https://ck3mp3r.github.io/context/docs/"
+          },
+        
+      
+        
+        
+        
+        
+        
+        
+        
+        
+          
+          
+          {
+            "@type": "ListItem",
+            "position":  3 ,
+            "name": "Integration",
+            "item": "https://ck3mp3r.github.io/context/docs/integration/"
+          },
+        
+      
+        
+        
+        
+        
+        
+        
+        
+        
+          
+          
+          {
+            "@type": "ListItem",
+            "position":  4 ,
+            "name": "Sync",
+            "item": "https://ck3mp3r.github.io/context/docs/integration/sync/"
+          },
+        
+      
+    
+  }
+</script>
+
+
+
+
+
+
+  <meta name="theme-color" content="#fff">
+  <link rel="apple-touch-icon" sizes="180x180" href="https://ck3mp3r.github.io/context/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="https://ck3mp3r.github.io/context/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="https://ck3mp3r.github.io/context/favicon-16x16.png">
+  
+    <link rel="manifest" href="https://ck3mp3r.github.io/context/site.webmanifest" crossorigin>
+  
+
+
+  
+
+</head>
+
+  
+
+<body class="docs single">
+  
+  
+  
+  
+<div class="header-bar fixed-top"></div>
+<header class="navbar fixed-top navbar-expand-md navbar-light">
+	<div class="container">
+		<input class="menu-btn order-0" type="checkbox" id="menu-btn">
+		<label class="menu-icon d-md-none" for="menu-btn"><span class="navicon"></span></label>
+		<a class="navbar-brand order-1 order-md-0 me-auto" href="https://ck3mp3r.github.io/context/">c5t</a>
+		<button id="mode" class="btn btn-link order-2 order-md-4" type="button" aria-label="Toggle mode">
+			<span class="toggle-dark"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-moon"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg></span>
+			<span class="toggle-light"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-sun"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg></span>
+		</button>
+		<ul class="navbar-nav fork-me order-3 order-md-5">
+			
+				
+					<li class="nav-item">
+						<a class="nav-link" href="https://github.com/ck3mp3r/context"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-github"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"></path></svg><span class="ms-2 visually-hidden">GitHub</span></a>
+					</li>
+				
+			
+		</ul>
+		<div class="collapse navbar-collapse order-4 order-md-1">
+			<ul class="navbar-nav main-nav me-auto order-5 order-md-2">
+				
+					
+				
+				
+				
+					
+						<li class="nav-item docs active">
+							<a class="nav-link" href="https://ck3mp3r.github.io/context/docs/getting-started/install/">Docs</a>
+						</li>
+					
+						<li class="nav-item">
+							<a class="nav-link" href="https://ck3mp3r.github.io/context/development/setup/">Development</a>
+						</li>
+					
+				
+			</ul>
+			<div class="break order-6 d-md-none"></div>
+			
+				<form class="navbar-form flex-grow-1 order-7 order-md-3">
+					<input id="userinput" class="form-control is-search" type="search" placeholder="Search docs..."
+						aria-label="Search docs..." autocomplete="off">
+					<div id="suggestions" class="shadow bg-white rounded"></div>
+				</form>
+			
+		</div>
+	</div>
+</header>
+
+
+
+  
+<div class="wrap container" role="document">
+  <div class="content">
+    <div class="row flex-xl-nowrap">
+	  
+<div class="col-lg-5 col-xl-4 docs-sidebar">
+	<nav class="docs-links" aria-label="Main navigation">
+			
+			
+			
+			
+					
+					
+					
+							<h3>Getting Started</h3>
+							<ul class="list-unstyled">
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/getting-started/install/">Install</a></li>
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/getting-started/quick-start/">Quick Start</a></li>
+							
+					</ul>
+					
+					
+					
+					
+							<h3>Usage</h3>
+							<ul class="list-unstyled">
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/usage/cli/">CLI</a></li>
+							
+					</ul>
+					
+					
+					
+					
+							<h3>Integration</h3>
+							<ul class="list-unstyled">
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/integration/mcp/">MCP</a></li>
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/integration/rest-api/">REST API</a></li>
+							                           
+									<li><a class="docs-link active" href="https://ck3mp3r.github.io/context/docs/integration/sync/">Sync</a></li>
+							
+					</ul>
+					
+					
+					
+					
+							<h3>Reference</h3>
+							<ul class="list-unstyled">
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/reference/data-model/">Data model</a></li>
+							
+					</ul>
+					
+					
+					
+					
+							<h3>Desktop app</h3>
+							<ul class="list-unstyled">
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/app/macos/">macOS app</a></li>
+							
+					</ul>
+					
+					
+					
+					
+							<h3>Other ways to install</h3>
+							<ul class="list-unstyled">
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/other-install/cli/">Install the CLI</a></li>
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/context/docs/other-install/source/">Build from source</a></li>
+							
+					</ul>
+					
+					
+			
+	</nav>
+</div>
+
+	  
+  
+  <nav class="docs-toc d-none d-xl-block col-xl-3" aria-label="Secondary navigation">
+  	<div class="page-links">
+  			<h3>On this page</h3>
+  			<nav id="TableOfContents">
+  					<ul>
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/integration/sync/#setup">Setup</a></li>
+  							
+  									<ul>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/docs/integration/sync/#1-create-a-private-repository">1. Create a private repository</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/docs/integration/sync/#2-initialize-sync">2. Initialize sync</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/docs/integration/sync/#3-configure-ssh-for-an-ssh-remote">3. Configure SSH for an SSH remote</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/docs/integration/sync/#4-verify">4. Verify</a></li>
+  											
+  									</ul>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/integration/sync/#export">Export</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/integration/sync/#import">Import</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/integration/sync/#tombstones">Tombstones</a></li>
+  							
+  									<ul>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/docs/integration/sync/#retention">Retention</a></li>
+  											
+  									</ul>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/integration/sync/#export-cutoff">Export cutoff</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/integration/sync/#schema-version">Schema version</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/integration/sync/#conflicts">Conflicts</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/integration/sync/#idempotency">Idempotency</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/integration/sync/#daily-workflow">Daily workflow</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/integration/sync/#jsonl-files">JSONL files</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/integration/sync/#troubleshooting">Troubleshooting</a></li>
+  							
+  									<ul>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/docs/integration/sync/#sync-not-initialized">&quot;Sync not initialized&quot;</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/docs/integration/sync/#sync-schema-version-n-is-newer-than-local-schema-version-m">&quot;Sync schema version N is newer than local schema version M&quot;</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/docs/integration/sync/#failed-to-push">&quot;Failed to push&quot;</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/docs/integration/sync/#merge-conflicts">&quot;Merge conflicts&quot;</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/docs/integration/sync/#deleted-entities-reappear">Deleted entities reappear</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/context/docs/integration/sync/#different-data-on-the-machines">Different data on the machines</a></li>
+  											
+  									</ul>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/integration/sync/#security-and-limits">Security and limits</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/context/docs/integration/sync/#what-s-next">What&#x27;s next?</a></li>
+  							
+  							
+  					</ul>
+  			</nav>
+  	</div>
+  </nav>
+  
+
+      <main class="docs-content col-lg-11 col-xl-9">
+        <h1>Sync</h1>
+        
+        <p>c5t sync copies your data across machines through a private git repository. It
+exports the SQLite database to human-readable JSONL files, commits the changes,
+and imports the files on the other machine.</p>
+<ul>
+<li>Every export writes every live row and every tombstone. Each JSONL file is a
+complete replica, not a diff.</li>
+<li>Git stores only the rows that changed, because an unchanged row produces an
+identical line.</li>
+<li>Deletions propagate as tombstones.</li>
+<li>Conflicts resolve last-write-wins on <code>updated_at</code>.</li>
+<li>An import produced by a newer schema is refused.</li>
+</ul>
+<h2 id="setup">Setup</h2>
+<h3 id="1-create-a-private-repository">1. Create a private repository</h3>
+<p>Sync files hold your task and note text, so the repository must be private.</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># GitHub</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">gh</span><span style="color: #A6E3A1;"> repo create c5t-sync --private</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># GitLab: create via the web UI, New Project → Blank Project → Private</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Self-hosted</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">git</span><span style="color: #A6E3A1;"> init --bare /path/to/c5t-sync.git</span></span></code></pre><h3 id="2-initialize-sync">2. Initialize sync</h3>
+<p>The command creates <code>~/.local/share/c5t/sync/</code> with a git repository and the
+configured remote:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> sync init git@github.com:username/c5t-sync.git</span></span></code></pre><h3 id="3-configure-ssh-for-an-ssh-remote">3. Configure SSH for an SSH remote</h3>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">ssh-keygen</span><span style="color: #A6E3A1;"> -t ed25519 -C &quot;your_email@example.com&quot;</span></span>
+<span class="giallo-l"><span style="color: #F38BA8;font-style: italic;">eval</span><span style="color: #A6E3A1;"> &quot;</span><span style="color: #9399B2;">$(</span><span style="color: #89B4FA;font-style: italic;">ssh-agent</span><span style="color: #A6E3A1;"> -s</span><span style="color: #9399B2;">)</span><span style="color: #A6E3A1;">&quot;</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">ssh-add</span><span style="color: #A6E3A1;"> ~/.ssh/id_ed25519</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">cat</span><span style="color: #A6E3A1;"> ~/.ssh/id_ed25519.pub</span></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Copy and add to: GitHub Settings → SSH Keys</span></span></code></pre><h3 id="4-verify">4. Verify</h3>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> sync status</span></span></code></pre><pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="plain"><span class="giallo-l"><span>Remote: git@github.com:username/c5t-sync.git</span></span>
+<span class="giallo-l"><span>Status: ✓ Clean</span></span>
+<span class="giallo-l"><span>last_synced_at: 2026-10-18 12:00:00</span></span>
+<span class="giallo-l"><span>schema_version: 20261018000002</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span>╭─────────────┬──────────┬────────────╮</span></span>
+<span class="giallo-l"><span>│ Item        │ Database │ Sync Files │</span></span>
+<span class="giallo-l"><span>├─────────────┼──────────┼────────────┤</span></span>
+<span class="giallo-l"><span>│ Repos       │ 0        │ 0          │</span></span>
+<span class="giallo-l"><span>│ Projects    │ 1        │ 1          │</span></span>
+<span class="giallo-l"><span>│ Task Lists  │ 2        │ 2          │</span></span>
+<span class="giallo-l"><span>│ Tasks       │ 15       │ 15         │</span></span>
+<span class="giallo-l"><span>│ Notes       │ 3        │ 3          │</span></span>
+<span class="giallo-l"><span>│ Total       │ 21       │ 21         │</span></span>
+<span class="giallo-l"><span>╰─────────────┴──────────┴────────────╯</span></span></code></pre>
+<p><code>last_synced_at</code> shows <code>never</code> before the first export.</p>
+<h2 id="export">Export</h2>
+<p>A local export needs no network:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> sync export -m &quot;End of day backup&quot;</span></span></code></pre>
+<p>It purges expired tombstones, writes every row to the JSONL files, writes
+<code>sync_meta.json</code>, and commits the changed rows. Add <code>--remote</code> to push:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> sync export -m &quot;Update from laptop&quot; --remote</span></span></code></pre><pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="plain"><span class="giallo-l"><span>✓ Export completed</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span>5 changes</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span>╭─────────────┬───────╮</span></span>
+<span class="giallo-l"><span>│ Item        │ Count │</span></span>
+<span class="giallo-l"><span>├─────────────┼───────┤</span></span>
+<span class="giallo-l"><span>│ Repos       │ 0     │</span></span>
+<span class="giallo-l"><span>│ Projects    │ 1     │</span></span>
+<span class="giallo-l"><span>│ Task Lists  │ 0     │</span></span>
+<span class="giallo-l"><span>│ Tasks       │ 4     │</span></span>
+<span class="giallo-l"><span>│ Notes       │ 0     │</span></span>
+<span class="giallo-l"><span>│ Skills      │ 0     │</span></span>
+<span class="giallo-l"><span>│ Attachments │ 0     │</span></span>
+<span class="giallo-l"><span>│ Total       │ 5     │</span></span>
+<span class="giallo-l"><span>╰─────────────┴───────╯</span></span></code></pre>
+<p><code>N changes</code> counts the rows modified since the previous export. It is not the
+size of the JSONL files, which always hold the full replica. A second export
+with no new writes reports <code>0 changes</code>.</p>
+<h2 id="import">Import</h2>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Import from the local files</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> sync import</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Pull from the remote first</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> sync import --remote</span></span></code></pre>
+<p>Import pulls when <code>--remote</code> is set, checks <code>sync_meta.json</code> against the local
+schema version, upserts every JSONL row including tombstones, and applies
+last-write-wins on <code>updated_at</code>.</p>
+<h2 id="tombstones">Tombstones</h2>
+<p>c5t never hard-deletes an entity during normal operation. Each syncable table
+carries a <code>deleted_at</code> column. A delete sets that column and leaves the row in
+place.</p>
+<p>A row with a non-NULL <code>deleted_at</code> is a tombstone. Normal reads and searches
+skip it, and every export keeps it. That is what makes a delete propagate: the
+other machine imports the tombstone, sees <code>deleted_at</code>, and hides the entity.
+Without tombstones a delete would be invisible to the other machine, and the
+next import would bring the row back.</p>
+<h3 id="retention">Retention</h3>
+<p>Before each export, c5t purges tombstones older than the retention period.</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Keep tombstones for 90 days</span></span>
+<span class="giallo-l"><span style="color: #CBA6F7;">export</span><span> C5T_PURGE_RETENTION_DAYS</span><span style="color: #94E2D5;">=</span><span style="color: #FAB387;">90</span></span></code></pre>
+<ul>
+<li>Default: 30 days.</li>
+<li>A missing, unparsable, or negative value falls back to 30.</li>
+<li><code>0</code> purges every tombstone on the next export.</li>
+</ul>
+<p>Set the retention period longer than the longest time a machine can stay
+offline. A machine that stays offline longer than the retention period can miss
+a deletion and bring the entity back.</p>
+<h2 id="export-cutoff">Export cutoff</h2>
+<p>The database keeps the export cutoff in the <code>sync_state</code> table:</p>
+<table><thead><tr><th>Column</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>last_synced_at</code></td><td>timestamp of the last successful export</td></tr>
+<tr><td><code>last_full_sync_at</code></td><td>timestamp of the last export that ran with no cutoff</td></tr>
+<tr><td><code>schema_version</code></td><td>schema version recorded at the last export</td></tr>
+</tbody></table>
+<p>The cutoff bounds the reported change count only; it never filters the exported
+files. A NULL <code>last_synced_at</code> counts every row as changed, which happens on the
+first sync and after a schema version change. The cutoff advances only after a
+successful commit and push, so a failed export leaves it untouched.</p>
+<h2 id="schema-version">Schema version</h2>
+<p>Every export writes <code>sync_meta.json</code>:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="json"><span class="giallo-l"><span style="color: #9399B2;">{</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">  &quot;</span><span style="color: #89B4FA;">schema_version</span><span style="color: #9399B2;">&quot;:</span><span style="color: #FAB387;"> 20261018000002</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">}</span></span></code></pre>
+<p>Before an import, c5t compares that value with the local schema version:</p>
+<ul>
+<li>Equal to or older than local: the import proceeds.</li>
+<li>Newer than local: the import is refused with
+<code>SyncError::SchemaVersionMismatch</code>. Upgrade this machine first.</li>
+<li>No <code>sync_meta.json</code>: the import proceeds. This covers the first sync and
+older repositories.</li>
+</ul>
+<h2 id="conflicts">Conflicts</h2>
+<p>The rule is last-write-wins on <code>updated_at</code>:</p>
+<ul>
+<li>Machine A edits a task at 10:00, machine B edits the same task at 11:00.</li>
+<li>After the import on machine A, the 11:00 version wins and the earlier one is
+discarded.</li>
+</ul>
+<p><code>repo</code> carries <code>updated_at</code>, so its import applies the same guard.
+<code>task_transition_log</code> is the only table without <code>updated_at</code>; it upserts its
+values directly, and re-importing the same file writes identical values.</p>
+<p>Export before you sync when you need a backup of the losing side.</p>
+<h2 id="idempotency">Idempotency</h2>
+<p>Every sync command is safe to repeat:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> sync export</span><span style="color: #9399B2;font-style: italic;">              # Creates a commit if data changed</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> sync export</span><span style="color: #9399B2;font-style: italic;">              # &quot;nothing to commit&quot; - still succeeds</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> sync export --remote</span><span style="color: #9399B2;font-style: italic;">     # Network fails during push</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> sync export --remote</span><span style="color: #9399B2;font-style: italic;">     # Safe to retry</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> sync import --remote</span><span style="color: #9399B2;font-style: italic;">     # Pull from remote</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> sync import</span><span style="color: #9399B2;font-style: italic;">              # Import again from local files</span></span></code></pre><h2 id="daily-workflow">Daily workflow</h2>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Machine A, end of day</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> sync export -m &quot;End of day - updated tasks&quot; --remote</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Machine B, start of day</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> sync import --remote</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Machine B, end of day</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> sync export -m &quot;Work from laptop&quot; --remote</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Machine A, next day</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> sync import --remote</span></span></code></pre>
+<p>To review before you push, export locally, read the state, then push:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> sync export -m &quot;Added new task&quot;</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> sync status</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">git</span><span style="color: #A6E3A1;"> -C ~/.local/share/c5t/sync log -1</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> sync export --remote</span></span></code></pre>
+<p>The status counts read the sync files as line counts, which include tombstones,
+and the database counts as live rows. Right after an export the identity
+<code>jsonl = db_live + tombstones</code> holds, because the purge runs first.</p>
+<h2 id="jsonl-files">JSONL files</h2>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="plain"><span class="giallo-l"><span>sync/</span></span>
+<span class="giallo-l"><span>├── .git/</span></span>
+<span class="giallo-l"><span>├── sync_meta.json</span></span>
+<span class="giallo-l"><span>├── repos.jsonl</span></span>
+<span class="giallo-l"><span>├── projects.jsonl</span></span>
+<span class="giallo-l"><span>├── lists.jsonl</span></span>
+<span class="giallo-l"><span>├── tasks.jsonl</span></span>
+<span class="giallo-l"><span>├── task_transition_log.jsonl</span></span>
+<span class="giallo-l"><span>├── notes.jsonl</span></span>
+<span class="giallo-l"><span>├── skills.jsonl</span></span>
+<span class="giallo-l"><span>└── skills_attachments.jsonl</span></span></code></pre>
+<p>Each line is one entity. Every syncable entity carries <code>deleted_at</code>, which is
+<code>null</code> for a live row:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="jsonl"><span class="giallo-l"><span style="color: #9399B2;">{&quot;</span><span style="color: #89B4FA;">id</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;">&quot;abc123&quot;</span><span style="color: #9399B2;">,&quot;</span><span style="color: #89B4FA;">title</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;">&quot;My Project&quot;</span><span style="color: #9399B2;">,&quot;</span><span style="color: #89B4FA;">description</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;">&quot;...&quot;</span><span style="color: #9399B2;">,&quot;</span><span style="color: #89B4FA;">tags</span><span style="color: #9399B2;">&quot;:[</span><span style="color: #A6E3A1;">&quot;work&quot;</span><span style="color: #9399B2;">],&quot;</span><span style="color: #89B4FA;">created_at</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;">&quot;...&quot;</span><span style="color: #9399B2;">,&quot;</span><span style="color: #89B4FA;">updated_at</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;">&quot;...&quot;</span><span style="color: #9399B2;">,&quot;</span><span style="color: #89B4FA;">deleted_at</span><span style="color: #9399B2;">&quot;:</span><span style="color: #FAB387;">null</span><span style="color: #9399B2;">}</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">{&quot;</span><span style="color: #89B4FA;">id</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;">&quot;def456&quot;</span><span style="color: #9399B2;">,&quot;</span><span style="color: #89B4FA;">title</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;">&quot;Deleted Project&quot;</span><span style="color: #9399B2;">,&quot;</span><span style="color: #89B4FA;">description</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;">&quot;...&quot;</span><span style="color: #9399B2;">,&quot;</span><span style="color: #89B4FA;">tags</span><span style="color: #9399B2;">&quot;:[],&quot;</span><span style="color: #89B4FA;">created_at</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;">&quot;...&quot;</span><span style="color: #9399B2;">,&quot;</span><span style="color: #89B4FA;">updated_at</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;">&quot;...&quot;</span><span style="color: #9399B2;">,&quot;</span><span style="color: #89B4FA;">deleted_at</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;">&quot;2026-10-01 09:00:00&quot;</span><span style="color: #9399B2;">}</span></span></code></pre><h2 id="troubleshooting">Troubleshooting</h2>
+<h3 id="sync-not-initialized">"Sync not initialized"</h3>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">c5t</span><span style="color: #A6E3A1;"> sync init git@github.com:username/c5t-sync.git</span></span></code></pre><h3 id="sync-schema-version-n-is-newer-than-local-schema-version-m">"Sync schema version N is newer than local schema version M"</h3>
+<p>The sync repository was produced by a newer c5t version. Upgrade this machine
+before importing. Do not edit <code>sync_meta.json</code> to bypass the check.</p>
+<h3 id="failed-to-push">"Failed to push"</h3>
+<p>Check that the SSH key is registered:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">ssh</span><span style="color: #A6E3A1;"> -T git@github.com</span></span></code></pre><h3 id="merge-conflicts">"Merge conflicts"</h3>
+<p>c5t resolves data conflicts itself. When git reports a merge conflict:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #F38BA8;font-style: italic;">cd</span><span style="color: #A6E3A1;"> ~/.local/share/c5t/sync</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">git</span><span style="color: #A6E3A1;"> status</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">git</span><span style="color: #A6E3A1;"> merge --abort</span></span></code></pre>
+<p>Then run the import again.</p>
+<h3 id="deleted-entities-reappear">Deleted entities reappear</h3>
+<p>A machine stayed offline longer than the retention period, so the tombstone was
+purged before that machine imported it. Raise <code>C5T_PURGE_RETENTION_DAYS</code> and
+export from the machine that still holds the tombstone.</p>
+<h3 id="different-data-on-the-machines">Different data on the machines</h3>
+<p>Expected under last-write-wins: older edits are discarded. Export before syncing
+to keep a backup.</p>
+<h2 id="security-and-limits">Security and limits</h2>
+<ul>
+<li>Use a private repository. The JSONL files are plain text.</li>
+<li>Prefer SSH keys over HTTPS passwords.</li>
+<li>No encryption is applied. Put sensitive data on self-hosted git with disk
+encryption.</li>
+<li>No real-time sync: export and import are manual.</li>
+<li>One user per sync repo. There is no collaborative editing.</li>
+<li>No merge strategies and no sync history. Use git history for recovery.</li>
+</ul>
+<h2 id="what-s-next">What's next?</h2>
+<ul>
+<li><a href="https://ck3mp3r.github.io/context/docs/reference/data-model/">Data model</a> — the tables that are exported, and the tombstone column.</li>
+<li><a href="https://ck3mp3r.github.io/context/docs/usage/cli/">CLI</a> — the rest of the command surface.</li>
+<li><a href="https://ck3mp3r.github.io/context/docs/integration/mcp/">MCP</a> — the <code>sync</code> tool from an agent.</li>
+</ul>
+
+        
+        
+<div class="docs-navigation d-flex justify-content-between">
+  
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+          
+        
+      
+        
+        
+          
+        
+      
+        
+        
+          
+        
+      
+        
+        
+          
+        
+      
+        
+        
+          
+            
+              
+              <a href="https:&#x2F;&#x2F;ck3mp3r.github.io&#x2F;context&#x2F;docs&#x2F;usage&#x2F;cli&#x2F;">
+                <div class="card my-1">
+                  <div class="card-body py-2">
+                    &larr; CLI
+                  </div>
+                </div>
+              </a>
+            
+            
+            
+          
+        
+      
+        
+        
+          
+        
+      
+    
+  
+
+  
+  
+  
+  
+  
+    
+    
+    
+      
+      
+        
+      
+    
+      
+      
+        
+      
+    
+      
+      
+        
+      
+    
+      
+      
+        
+          
+          
+          <a class="ms-auto" href="https:&#x2F;&#x2F;ck3mp3r.github.io&#x2F;context&#x2F;docs&#x2F;reference&#x2F;data-model&#x2F;">
+            <div class="card my-1">
+              <div class="card-body py-2">
+                Data model &rarr;
+              </div>
+            </div>
+          </a>
+          
+          
+          
+        
+      
+    
+      
+      
+        
+      
+    
+      
+      
+        
+      
+    
+  
+</div>
+
+      </main>
+    </div>
+  </div>
+</div>
+
+
+  
+    
+<footer class="footer text-muted">
+	<div class="container">
+		<div class="row">
+			<div class="col-lg-8 order-last order-lg-first">
+				<ul class="list-inline">
+					
+						<li class="list-inline-item"> </li>
+					
+				</ul>
+			</div>
+			<div class="col-lg-8 order-first order-lg-last text-lg-end">
+				<ul class="list-inline">
+					
+				</ul>
+			</div>
+		</div>
+	</div>
+</footer>
+
+  
+
+  
+<script type="text/javascript" src="https://ck3mp3r.github.io/context/js/main.js" defer></script>
+
+  <script type="text/javascript" src="https://ck3mp3r.github.io/context/plugins/elasticlunr.min.js" defer></script>
+  <script type="text/javascript" src="https://ck3mp3r.github.io/context/search_index.en.js" defer></script>
+  <script type="text/javascript" src="https://ck3mp3r.github.io/context/js/search.js" defer></script>
+
+  
+</body>
+</html>
