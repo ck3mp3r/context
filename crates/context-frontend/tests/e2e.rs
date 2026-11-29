@@ -1740,15 +1740,15 @@ async fn scenario_websocket_deletion(harness: Harness) {
         "the last close leaves no active tab, got {} active wrappers",
         emptied.active
     );
-    expect(page.locator("[data-page=\"projects\"]"))
+    expect(page.locator("[data-page=\"notes\"]"))
         .with_timeout(UI_TIMEOUT)
         .to_be_visible()
         .await
-        .expect("the last close returns to chrome home");
-    assert!(
-        page.url().ends_with('/'),
-        "the last close writes chrome home, got {}",
-        page.url()
+        .expect("the last close returns to the notes section it closed");
+    assert_eq!(
+        page_path(&page).await,
+        "/notes",
+        "the last close of a free note writes the notes list"
     );
 
     // The repo detail surface carries the same shared header. Its title is the name derived from
@@ -3168,6 +3168,123 @@ async fn scenario_notes_bar(harness: Harness) {
             .iter()
             .any(|chip| chip.active),
         "the active project chip marks the location: {projects_strip:?}"
+    );
+
+    // Pin (two free notes, then a sibling close): closing the active note focuses the other note of
+    // the bar, and the URL writer names that survivor. It never jumps to a project tab.
+    page.locator("nav a[href=\"/notes\"]")
+        .first()
+        .click(None)
+        .await
+        .expect("the Notes nav link should return to the notes list for the close pins");
+    let sibling_card = page.locator(format!(
+        "[data-routes-area] [data-note-card=\"{PARENTLESS_NOTE_ID}\"]",
+    ));
+    expect(sibling_card.clone())
+        .with_timeout(UI_TIMEOUT)
+        .to_be_visible()
+        .await
+        .expect("the notes list should render the first free note's card");
+    sibling_card
+        .click(None)
+        .await
+        .expect("the first free note's card should focus its open tab");
+    wait_for_container(&page, "the first free note's tab focused", |probe| {
+        probe.wrappers == 2 && probe.active_view == "note"
+    })
+    .await;
+
+    page.locator("nav a[href=\"/notes\"]")
+        .first()
+        .click(None)
+        .await
+        .expect("the Notes nav link should reach the notes list again");
+    let second_card = page.locator(format!("[data-routes-area] [data-note-card=\"{NOTE_ID}\"]",));
+    expect(second_card.clone())
+        .with_timeout(UI_TIMEOUT)
+        .to_be_visible()
+        .await
+        .expect("the notes list should render the second free note's card");
+    second_card
+        .click(None)
+        .await
+        .expect("the second free note's card should open its own tab");
+    let closing_note = wait_for_container(&page, "the second free note's tab open", |probe| {
+        probe.wrappers == 3 && probe.active_view == "note"
+    })
+    .await;
+    assert_eq!(
+        closing_note.active_entity, NOTE_ID,
+        "the card opens the note it names: {closing_note:?}"
+    );
+
+    page.locator(format!("[data-tab-close=\"{}\"]", closing_note.active_id))
+        .click(None)
+        .await
+        .expect("the active note chip's × should be clickable");
+    let sibling = wait_for_container(&page, "the other note of the bar focused", |probe| {
+        probe.wrappers == 2 && probe.active_view == "note"
+    })
+    .await;
+    assert_eq!(
+        sibling.active_entity, PARENTLESS_NOTE_ID,
+        "the close focuses the other free note, never the project tab: {sibling:?}"
+    );
+    assert_eq!(
+        page_path(&page).await,
+        format!("/notes/{PARENTLESS_NOTE_ID}"),
+        "the sibling close writes the surviving note's URL"
+    );
+    let sibling_bar = wait_for_strip(&page, "the notes bar holding the survivor", |probe| {
+        probe.visible && has_strip_row(probe, "notes")
+    })
+    .await;
+    let survivors = strip_row(&sibling_bar, "notes");
+    assert_eq!(
+        survivors.len(),
+        1,
+        "the closed note leaves one chip in the notes bar: {sibling_bar:?}"
+    );
+    assert_eq!(
+        survivors[0].id, sibling.active_id,
+        "the surviving chip names the tab the close focused"
+    );
+    assert!(
+        survivors[0].active,
+        "the surviving chip is the active chip: {sibling_bar:?}"
+    );
+
+    // Pin (the last close of a free note): the notes bar empties, no tab is focused, and the writer
+    // returns to the notes list instead of the projects home.
+    page.locator(format!("[data-tab-close=\"{}\"]", sibling.active_id))
+        .click(None)
+        .await
+        .expect("the last note chip's × should be clickable");
+    let emptied_notes = wait_for_container(&page, "the notes bar emptied", |probe| {
+        probe.wrappers == 1 && probe.active == 0
+    })
+    .await;
+    assert_eq!(
+        emptied_notes.wrappers, 1,
+        "the project tab stays open behind the notes list: {emptied_notes:?}"
+    );
+    expect(page.locator("[data-page=\"notes\"]"))
+        .with_timeout(UI_TIMEOUT)
+        .to_be_visible()
+        .await
+        .expect("the last close of a free note returns to the notes list");
+    assert_eq!(
+        page_path(&page).await,
+        "/notes",
+        "the last close of a free note writes the notes list, not the projects home"
+    );
+    let notes_home_again = wait_for_strip(&page, "the emptied notes bar hidden", |probe| {
+        !probe.visible
+    })
+    .await;
+    assert!(
+        !has_strip_row(&notes_home_again, "notes"),
+        "an empty notes bar renders no row: {notes_home_again:?}"
     );
 }
 

@@ -25,7 +25,7 @@ pub use boot::{
 pub use container::{TabContainer, TabScope, use_tab_scope};
 pub use keyboard::start_keyboard;
 pub use liveness::should_refetch;
-pub use open::{focus_or_open, open_surface, surface_url, write_active_url};
+pub use open::{chrome_home, focus_or_open, open_surface, surface_url, write_active_url};
 pub use pure::{CloseOutcome, StripRows, Tab, TabId, TabKey, TabRouteKind, Tabs};
 pub use registry::TabRegistry;
 pub use route::{RouteKind, route_kind};

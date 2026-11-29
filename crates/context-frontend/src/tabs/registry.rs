@@ -1,6 +1,6 @@
 //! The reactive tab registry: the pure model behind one `RwSignal`.
 
-use leptos::prelude::{Get, RwSignal, Update, WithUntracked};
+use leptos::prelude::{Get, RwSignal, Set, Update, WithUntracked};
 
 use super::pure::{CloseOutcome, StripRows, Tab, TabId, TabKey, Tabs};
 
@@ -12,6 +12,7 @@ use super::pure::{CloseOutcome, StripRows, Tab, TabId, TabKey, Tabs};
 #[derive(Clone, Copy, Debug)]
 pub struct TabRegistry {
     state: RwSignal<Tabs>,
+    focus_lost: RwSignal<bool>,
 }
 
 impl TabRegistry {
@@ -19,6 +20,7 @@ impl TabRegistry {
     pub fn new() -> Self {
         Self {
             state: RwSignal::new(Tabs::default()),
+            focus_lost: RwSignal::new(false),
         }
     }
 
@@ -62,12 +64,24 @@ impl TabRegistry {
             .and_then(|tabs| tabs.active_project().map(str::to_string))
     }
 
+    /// Whether the last focus loss came from a close, so no tab is focused while tabs stay open.
+    ///
+    /// Chrome navigation clears focus too, and it must write no URL, so the writer cannot treat
+    /// every `None` as a closed section. A close that leaves no focus sets this flag; every call
+    /// that takes focus clears it.
+    pub fn focus_lost(&self) -> bool {
+        self.focus_lost
+            .try_with_untracked(|lost| *lost)
+            .unwrap_or(false)
+    }
+
     /// Open a surface and focus it, or focus it when it is already open (decision 6).
     ///
     /// A disposed signal yields the detached id, which names no tab anywhere.
     pub fn open(&self, key: TabKey) -> TabId {
         let mut opened = TabId::default();
         self.state.update(|tabs| opened = tabs.open(key));
+        self.set_focus_lost(false);
         opened
     }
 
@@ -79,6 +93,7 @@ impl TabRegistry {
         let mut opened = TabId::default();
         self.state
             .update(|tabs| opened = tabs.open_in(key, project_id));
+        self.set_focus_lost(false);
         opened
     }
 
@@ -86,6 +101,9 @@ impl TabRegistry {
     pub fn activate(&self, id: TabId) -> bool {
         let mut activated = false;
         self.state.update(|tabs| activated = tabs.activate(id));
+        if activated {
+            self.set_focus_lost(false);
+        }
         activated
     }
 
@@ -99,6 +117,9 @@ impl TabRegistry {
         let mut activated = None;
         self.state
             .update(|tabs| activated = tabs.activate_project(project_id));
+        if activated.is_some() {
+            self.set_focus_lost(false);
+        }
         activated
     }
 
@@ -114,6 +135,7 @@ impl TabRegistry {
         self.state.update(|tabs| {
             tabs.deactivate();
         });
+        self.set_focus_lost(false);
         true
     }
 
@@ -134,9 +156,13 @@ impl TabRegistry {
     }
 
     /// Close a tab, cascade a project's children, and move `active` in one update.
+    ///
+    /// A close that leaves no focused tab records the focus loss, so the writer can tell it apart
+    /// from chrome navigation: the closed section's home is written, and a chrome view is not.
     pub fn close(&self, id: TabId) -> CloseOutcome {
         let mut outcome = CloseOutcome::NotOpen;
         self.state.update(|tabs| outcome = tabs.close(id));
+        self.set_focus_lost(matches!(outcome, CloseOutcome::Closed { active: None, .. }));
         outcome
     }
 
@@ -168,6 +194,16 @@ impl TabRegistry {
             .try_get()
             .map(|tabs| tabs.descriptors())
             .unwrap_or_default()
+    }
+
+    /// Record whether the last focus loss came from a close.
+    ///
+    /// Only a change notifies, so a call that takes focus on a strip that never lost focus costs no
+    /// update.
+    fn set_focus_lost(&self, lost: bool) {
+        if self.focus_lost.with_untracked(|current| *current) != lost {
+            self.focus_lost.set(lost);
+        }
     }
 }
 
