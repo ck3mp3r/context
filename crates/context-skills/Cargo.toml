@@ -12,7 +12,7 @@ workspace = true
 context-core = { path = "../context-core" }
 base64 = "0.23.1"
 serde.workspace = true
-noyalib = { version = "0.0.58", features = ["compat-serde-yaml"] }
+noyalib = { version = "0.0.64", features = ["compat-serde-yaml"] }
 sha2 = "0.11.1"
 thiserror.workspace = true
 
