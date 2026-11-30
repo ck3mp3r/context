@@ -272,3 +272,183 @@ This skill has attachments.
     .unwrap();
     assert_eq!(live_filenames, vec!["README.md".to_string()]);
 }
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    let mut hasher = Sha256::new();
+    hasher.update(bytes);
+    hasher
+        .finalize()
+        .iter()
+        .fold(String::new(), |mut acc, byte| {
+            use std::fmt::Write;
+            write!(acc, "{byte:02x}").unwrap();
+            acc
+        })
+}
+
+fn make_skill() -> Skill {
+    Skill {
+        id: "sk001234".to_string(),
+        name: "test-skill".to_string(),
+        description: "Test skill with attachments".to_string(),
+        content: "---\nname: test-skill\n---\n\n# Test Skill\n".to_string(),
+        tags: vec![],
+        project_ids: vec![],
+        scripts: vec![],
+        references: vec![],
+        assets: vec![],
+        created_at: Some("2024-01-01T10:00:00Z".to_string()),
+        updated_at: Some("2024-01-01T10:00:00Z".to_string()),
+        deleted_at: None,
+        source: None,
+        source_subpath: None,
+    }
+}
+
+fn make_script_attachment(
+    id: &str,
+    content: &[u8],
+    mime_type: &str,
+    updated_at: &str,
+    deleted_at: Option<&str>,
+) -> SkillAttachment {
+    SkillAttachment {
+        id: id.to_string(),
+        skill_id: "sk001234".to_string(),
+        type_: "script".to_string(),
+        filename: "run.sh".to_string(),
+        content: BASE64_STANDARD.encode(content),
+        content_hash: sha256_hex(content),
+        mime_type: Some(mime_type.to_string()),
+        created_at: Some("2024-01-01T10:00:00Z".to_string()),
+        updated_at: Some(updated_at.to_string()),
+        deleted_at: deleted_at.map(str::to_string),
+    }
+}
+
+async fn import_attachments(
+    db: &SqliteDatabase,
+    temp_dir: &TempDir,
+    skill: &Skill,
+    attachments: &[SkillAttachment],
+) {
+    write_jsonl(
+        &temp_dir.path().join("skills.jsonl"),
+        std::slice::from_ref(skill),
+    )
+    .unwrap();
+    write_jsonl(
+        &temp_dir.path().join("skills_attachments.jsonl"),
+        attachments,
+    )
+    .unwrap();
+    db.sync().import_all(temp_dir.path()).await.unwrap();
+}
+
+// An attachment created independently on another machine carries the same
+// natural key (skill_id, type, filename) but a different local id. The import
+// must update the existing row instead of tripping the UNIQUE constraint.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_import_attachment_with_existing_natural_key_updates_row() {
+    let db = setup_test_db().await;
+    let temp_dir = TempDir::new().unwrap();
+    let skill = make_skill();
+
+    let local_content = b"#!/bin/bash\necho 'local'\n";
+    let local = make_script_attachment(
+        "at001234",
+        local_content,
+        "text/x-shellscript",
+        "2024-01-01T10:00:00Z",
+        None,
+    );
+    import_attachments(&db, &temp_dir, &skill, std::slice::from_ref(&local)).await;
+
+    let incoming_content = b"#!/bin/bash\necho 'incoming'\n";
+    let incoming = make_script_attachment(
+        "at009999",
+        incoming_content,
+        "text/plain",
+        "2024-01-02T10:00:00Z",
+        None,
+    );
+    import_attachments(&db, &temp_dir, &skill, std::slice::from_ref(&incoming)).await;
+
+    let attachments = db.skills().get_attachments("sk001234").await.unwrap();
+    assert_eq!(
+        attachments.len(),
+        1,
+        "natural-key upsert must update the existing row, not add a duplicate"
+    );
+    assert_eq!(
+        attachments[0].id, "at001234",
+        "the existing row keeps its local id"
+    );
+    assert_eq!(
+        attachments[0].content,
+        BASE64_STANDARD.encode(incoming_content),
+        "the incoming content wins under last-write-wins"
+    );
+    assert_eq!(attachments[0].content_hash, sha256_hex(incoming_content));
+    assert_eq!(attachments[0].mime_type, Some("text/plain".to_string()));
+    assert_eq!(
+        attachments[0].updated_at,
+        Some("2024-01-02T10:00:00Z".to_string())
+    );
+}
+
+// A tombstone arriving under a different id must still land on the row that
+// holds the natural key, so a remote delete is not lost.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_import_tombstoned_attachment_with_existing_natural_key() {
+    let db = setup_test_db().await;
+    let temp_dir = TempDir::new().unwrap();
+    let skill = make_skill();
+
+    let content = b"#!/bin/bash\necho 'local'\n";
+    let local = make_script_attachment(
+        "at001234",
+        content,
+        "text/x-shellscript",
+        "2024-01-01T10:00:00Z",
+        None,
+    );
+    import_attachments(&db, &temp_dir, &skill, std::slice::from_ref(&local)).await;
+
+    let tombstone = make_script_attachment(
+        "at009999",
+        content,
+        "text/x-shellscript",
+        "2024-01-03T10:00:00Z",
+        Some("2024-01-03T10:00:00Z"),
+    );
+    import_attachments(&db, &temp_dir, &skill, std::slice::from_ref(&tombstone)).await;
+
+    let live = db.skills().get_attachments("sk001234").await.unwrap();
+    assert!(
+        live.is_empty(),
+        "the tombstone must remove the row from the live set, got {live:?}"
+    );
+
+    let row_count: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM skill_attachment WHERE skill_id = ?")
+            .bind("sk001234")
+            .fetch_one(db.pool())
+            .await
+            .unwrap();
+    assert_eq!(row_count, 1, "the tombstone must not add a second row");
+
+    let kept: (String, Option<String>) =
+        sqlx::query_as("SELECT id, deleted_at FROM skill_attachment WHERE skill_id = ?")
+            .bind("sk001234")
+            .fetch_one(db.pool())
+            .await
+            .unwrap();
+    assert_eq!(kept.0, "at001234", "the existing row keeps its local id");
+    assert_eq!(
+        kept.1,
+        Some("2024-01-03T10:00:00Z".to_string()),
+        "the incoming tombstone must be applied to the existing row"
+    );
+}

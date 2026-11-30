@@ -880,6 +880,13 @@ async fn import_all_with_transaction(
                     mime_type = excluded.mime_type,
                     updated_at = excluded.updated_at,
                     deleted_at = excluded.deleted_at
+                  WHERE skill_attachment.updated_at IS NULL OR excluded.updated_at > skill_attachment.updated_at
+                  ON CONFLICT(skill_id, type, filename) DO UPDATE SET
+                    content = excluded.content,
+                    content_hash = excluded.content_hash,
+                    mime_type = excluded.mime_type,
+                    updated_at = excluded.updated_at,
+                    deleted_at = excluded.deleted_at
                   WHERE skill_attachment.updated_at IS NULL OR excluded.updated_at > skill_attachment.updated_at",
                 |separated, attachment| {
                     separated
