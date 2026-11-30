@@ -1,10 +1,10 @@
 cask "context" do
-  version "0.8.0"
+  version "0.8.1"
 
   on_arm do
-    sha256 "087caebfa1504543bcebba5e80dfe9caf0555e2b7c44c54f62080a0a1d00e45c"
+    sha256 "6c28f57ff8be95ca3957d1862385fb6d4d8d83dad101459d41c75b23b395e73a"
 
-    url "https://github.com/ck3mp3r/context/releases/download/v0.8.0/context-0.8.0-aarch64-darwin.dmg"
+    url "https://github.com/ck3mp3r/context/releases/download/v0.8.1/context-0.8.1-aarch64-darwin.dmg"
   end
 
   name "Context"
