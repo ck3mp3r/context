@@ -3,6 +3,7 @@
 //! This module provides a SQLite-backed implementation of the repository
 //! traits defined in the parent module.
 
+mod attachment_id;
 mod connection;
 mod helpers;
 mod note;
@@ -14,6 +15,9 @@ mod task;
 mod task_list;
 mod transition_log;
 
+#[cfg(test)]
+#[path = "../test/attachment_id.rs"]
+mod attachment_id_test;
 #[cfg(test)]
 #[path = "../test/connection.rs"]
 mod connection_test;

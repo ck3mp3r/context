@@ -2,6 +2,7 @@
 
 use sqlx::{Row, SqlitePool};
 
+use super::attachment_id::generate_attachment_id;
 use super::helpers::{build_limit_offset_clause, restore_row, soft_delete_row};
 use context_core::{DbError, DbResult, ListResult, SkillRepository};
 use context_core::{SKILL_DESCRIPTION_MAX, Skill, SkillAttachment, SkillQuery};
@@ -754,7 +755,11 @@ impl<'a> SkillRepository for SqliteSkillRepository<'a> {
 
     async fn create_attachment(&self, attachment: &SkillAttachment) -> DbResult<SkillAttachment> {
         let id = if attachment.id.is_empty() {
-            generate_entity_id()
+            generate_attachment_id(
+                &attachment.skill_id,
+                &attachment.type_,
+                &attachment.filename,
+            )
         } else {
             attachment.id.clone()
         };

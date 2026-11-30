@@ -85,6 +85,9 @@ impl SqliteDatabase {
     /// Run migrations asynchronously.
     ///
     /// This is the async version of migrate() for use when async context is available.
+    ///
+    /// Skill attachment ids are rewritten after the SQL migrations because SQLite
+    /// has no SHA-256 function to derive them in SQL.
     pub async fn migrate_async(&self) -> DbResult<()> {
         sqlx::migrate!("data/sql/sqlite/migrations")
             .run(&self.pool)
@@ -92,6 +95,8 @@ impl SqliteDatabase {
             .map_err(|e| DbError::Migration {
                 message: e.to_string(),
             })?;
+
+        super::attachment_id::backfill_attachment_ids(&self.pool).await?;
 
         Ok(())
     }
