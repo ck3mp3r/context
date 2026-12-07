@@ -31,7 +31,7 @@ jobs:
           submodules: "true"
 
       - name: Build and deploy
-        uses: shalzz/zola-deploy-action@v0.22.1
+        uses: shalzz/zola-deploy-action@v0.23.6
         env:
           BUILD_DIR: docs
           PAGES_BRANCH: gh_pages
