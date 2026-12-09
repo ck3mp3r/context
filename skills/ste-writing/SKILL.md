@@ -1,6 +1,6 @@
 ---
 name: ste-writing
-description: Write unambiguous documentation and task specs using Simplified Technical English (STE) principles. Use when authoring technical docs, task descriptions, acceptance criteria, PR descriptions, or any text where clarity and lack of ambiguity are critical. Based on ASD-STE100 controlled-language rules adapted for agent use.
+description: Write unambiguous documentation and task specs using Simplified Technical English (STE). Use for technical docs, task specs, acceptance criteria, and PR descriptions.
 license: GPL-2.0
 metadata:
   author: ck3mp3r
@@ -116,18 +116,7 @@ Descriptions may use simple present, simple past, or past participle (as adjecti
 
 ### 1.9 Simple words over complex
 
-Prefer the most common word that conveys the meaning exactly.
-
-| Prefer | Avoid |
-|--------|-------|
-| `show` | `demonstrate`, `exhibit` |
-| `use` | `utilize`, `employ` |
-| `end` | `terminate`, `finalize` |
-| `start` | `commence`, `initiate` |
-| `make sure` | `ensure`, `ascertain` |
-| `do` | `execute`, `perform`, `accomplish` |
-| `about` | `approximately`, `roughly` |
-| `now` | `currently`, `at this time` |
+Prefer the most common word that conveys the meaning exactly. See §4 for the approved word list.
 
 ### 1.10 Code blocks, not inline backticks
 
