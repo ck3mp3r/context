@@ -129,6 +129,28 @@ Prefer the most common word that conveys the meaning exactly.
 | `about` | `approximately`, `roughly` |
 | `now` | `currently`, `at this time` |
 
+### 1.10 Code blocks, not inline backticks
+
+Use a fenced code block with a language tag for any multi-line code, shell command, command output, JSON, or config. A fence preserves line breaks and indentation. An inline backtick collapses them.
+
+| STE | Not STE |
+|-----|---------|
+| A fenced `bash` block for a command and its output. | `curl -i http://localhost:8080/health` inline, where line breaks are lost. |
+
+For a command with output, write one fenced block:
+
+````markdown
+Run the health check:
+
+```bash
+curl -i http://localhost:8080/health
+```
+````
+
+- A language tag is required: `bash`, `json`, `yaml`, `rust`, `nu`, `markdown`, or `text`.
+- One fence per concern. A command, its output, and the explanation are separate blocks, not one wall of text.
+- Inline backticks are only for identifiers, file paths, or short literal values inside a sentence.
+
 ## 2. Documentation Rules
 
 Apply these when writing technical docs, README sections, API docs, or runbooks.
@@ -199,9 +221,8 @@ Whitespace rulings for the whole spec — paragraphs, bullet lists, and headings
 - One blank line between a heading and its first line of body text.
 - One blank line between the last line of a section and the next heading.
 - One blank line between consecutive list items only when it aids reading — otherwise one item per line in a single list block.
-- Body paragraphs: max 2-3 sentences per paragraph, blank line between paragraphs. Never merge two topics into one paragraph.
+- Body paragraphs follow §1.6: max 6 sentences per paragraph, blank line between paragraphs. Never merge two topics into one paragraph.
 - Each bullet item is one line with one item. Never glue list items with semicolons onto one line.
-```
 
 ### 3.2 Objective — one sentence, one action
 
@@ -445,5 +466,5 @@ Load this skill when:
 
 Do **not** load this skill for:
 - Creative writing, marketing copy, or conversational responses.
-- Code comments (follow the codebase's comment style instead).
+- Code comments (follow the codebase's comment style instead). Fenced code blocks in documentation are in scope — see §1.10.
 - Oral communication or chat messages.
