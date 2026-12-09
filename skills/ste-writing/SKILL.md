@@ -455,14 +455,7 @@ STE was designed for hardware maintenance. These adaptations apply it to softwar
 
 Keep the **rules** (one meaning, active voice, short sentences, testable criteria). Adapt the **vocabulary** to your domain. If you introduce a domain word (e.g., `deploy`, `rollback`), define it once in the document and use it consistently.
 
-## 8. When to Use This Skill
-
-Load this skill when:
-- Writing or revising technical documentation (README, API docs, runbooks, procedures).
-- Writing task specs, tickets, or acceptance criteria.
-- Writing PR descriptions, commit messages, or release notes.
-- Reviewing another agent's or person's text for ambiguity.
-- You are asked to "write clearly" or "make this unambiguous."
+## 8. When Not to Use This Skill
 
 Do **not** load this skill for:
 - Creative writing, marketing copy, or conversational responses.
