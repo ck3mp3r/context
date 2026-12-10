@@ -1,6 +1,6 @@
 ---
 name: ste-writing
-description: Write unambiguous documentation and task specs using Simplified Technical English (STE) principles. Use when authoring technical docs, task descriptions, acceptance criteria, PR descriptions, or any text where clarity and lack of ambiguity are critical. Based on ASD-STE100 controlled-language rules adapted for agent use.
+description: Write unambiguous documentation and task specs using Simplified Technical English (STE). Use for technical docs, task specs, acceptance criteria, and PR descriptions.
 license: GPL-2.0
 metadata:
   author: ck3mp3r
@@ -116,18 +116,29 @@ Descriptions may use simple present, simple past, or past participle (as adjecti
 
 ### 1.9 Simple words over complex
 
-Prefer the most common word that conveys the meaning exactly.
+Prefer the most common word that conveys the meaning exactly. See §4 for the approved word list.
 
-| Prefer | Avoid |
-|--------|-------|
-| `show` | `demonstrate`, `exhibit` |
-| `use` | `utilize`, `employ` |
-| `end` | `terminate`, `finalize` |
-| `start` | `commence`, `initiate` |
-| `make sure` | `ensure`, `ascertain` |
-| `do` | `execute`, `perform`, `accomplish` |
-| `about` | `approximately`, `roughly` |
-| `now` | `currently`, `at this time` |
+### 1.10 Code blocks, not inline backticks
+
+Use a fenced code block with a language tag for any multi-line code, shell command, command output, JSON, or config. A fence preserves line breaks and indentation. An inline backtick collapses them.
+
+| STE | Not STE |
+|-----|---------|
+| A fenced `bash` block for a command and its output. | `curl -i http://localhost:8080/health` inline, where line breaks are lost. |
+
+For a command with output, write one fenced block:
+
+````markdown
+Run the health check:
+
+```bash
+curl -i http://localhost:8080/health
+```
+````
+
+- A language tag is required: `bash`, `json`, `yaml`, `rust`, `nu`, `markdown`, or `text`.
+- One fence per concern. A command, its output, and the explanation are separate blocks, not one wall of text.
+- Inline backticks are only for identifiers, file paths, or short literal values inside a sentence.
 
 ## 2. Documentation Rules
 
@@ -166,110 +177,18 @@ CAUTION: Do not use a wrench on the plastic nut. Damage to the nut can occur.
 
 Each step: one action, one sentence. Sub-steps for conditional branches.
 
-## 3. Task Spec Rules
+## 3. Task Spec Writing
 
-Apply these when writing task descriptions, acceptance criteria, PR descriptions, or tickets. The goal: a spec that **two independent readers interpret identically**.
+A developer-ready task is one whose `title` and `description` give a developer agent everything it needs to start coding immediately. The spec author does the research; the developer agent does the implementation.
 
-### 3.1 Spec anatomy
-A task spec has four parts. Each part is one or more sentences that follow STE rules.
-A task spec renders in markdown with one `##` heading per part. Each heading carries one blank line before and after. The body text between headings is paragraphed, bulleted, or tabled per the rules in section 1.6.
+Write the spec in the task `description` field using the OBJECTIVE → CONTEXT → FILES → PATTERNS → SCOPE → CRITERIA → VERIFICATION structure. The full detail lives in the reference files:
 
-```markdown
-## OBJECTIVE
-One sentence stating what the task accomplishes.
+- [references/spec-structure.md](references/spec-structure.md) — section anatomy, field placement (title/description/note/parent/subtask), whitespace rulings, and the 11 spec rules.
+- [references/ears.md](references/ears.md) — EARS notation for acceptance criteria (WHEN/WHILE/WHERE/IF...THEN).
+- [references/invest.md](references/invest.md) — INVEST decomposition, when to break a task into subtasks, and how.
+- [references/quality.md](references/quality.md) — requirements smells and banned words, the quality checklist, and task-set refinement.
 
-## CONTEXT
-Two to four sentences of background, or a short bullet list.
-
-## FILES
-Touched files; one bullet per file or group.
-
-## SCOPE
-INCLUDED / EXCLUDED bullet lists.
-
-## CRITERIA
-Testable conditions, one bullet per criterion.
-
-## VERIFICATION
-One bullet per criterion, with the concrete command or check.
-```
-
-Whitespace rulings for the whole spec — paragraphs, bullet lists, and headings follow them or the spec clumps into a wall of text:
-- One blank line before and after every heading.
-- One blank line between a heading and its first line of body text.
-- One blank line between the last line of a section and the next heading.
-- One blank line between consecutive list items only when it aids reading — otherwise one item per line in a single list block.
-- Body paragraphs: max 2-3 sentences per paragraph, blank line between paragraphs. Never merge two topics into one paragraph.
-- Each bullet item is one line with one item. Never glue list items with semicolons onto one line.
-```
-
-### 3.2 Objective — one sentence, one action
-
-The objective names the actor, the action, and the result. Max 20 words.
-
-| STE | Not STE |
-|-----|---------|
-| Add a `GET /health` endpoint to the API that returns HTTP 200 when the database is reachable. | Implement health check. |
-| Replace the in-memory cache with a Redis backend so that cache survives restarts. | Migrate cache to Redis for persistence. |
-
-### 3.3 Scope — explicit boundaries
-
-List what the task includes and what it does **not** include. Ambiguity lives at the edges.
-
-```
-SCOPE:
-  INCLUDED:
-  - The /health endpoint only
-  - Database connectivity check
-  EXCLUDED:
-  - Dependent-service checks
-  - Metrics or logging
-  - Authentication of the endpoint
-```
-
-### 3.4 Acceptance criteria — testable, binary
-
-Each criterion is a single condition that is **true or false** after the task. Write criteria as statements, not wishes.
-
-| STE | Not STE |
-|-----|---------|
-| A `GET /health` request returns HTTP 200 when the database is reachable. | The endpoint should work. |
-| A `GET /health` request returns HTTP 503 when the database is not reachable. | Handle database failures gracefully. |
-| The response body contains `{"status": "ok"}` or `{"status": "down"}`. | Return appropriate status. |
-
-Each criterion:
-- One sentence, max 20 words.
-- Names the actor, the action, and the expected result.
-- Has no vague terms: `appropriate`, `reasonable`, `correct`, `as needed`, `if necessary`.
-
-### 3.5 Banned words in criteria
-
-These words make criteria untestable. Do not use them.
-
-| Banned | Why | Replace with |
-|--------|-----|-------------|
-| `appropriate` | Who decides what is appropriate? | State the exact value or condition. |
-| `correct` | Circular — correct means "meets criteria" | State the expected behavior. |
-| `reasonable` | Subjective | State the threshold or limit. |
-| `as needed` | When is it needed? | State the trigger condition. |
-| `if necessary` | Who decides necessity? | State the condition or remove. |
-| `should` | Ambiguous — expectation or requirement? | Use `must` for requirements. |
-| `may` | Ambiguous — permission or possibility? | Use `can` for capability, `must` for requirement. |
-| `etc.` | Open-ended | List all items or state "all items in section X". |
-| `user-friendly` | Unmeasurable | State the measurable property. |
-| `performant` | Unmeasurable | State the target metric and threshold. |
-
-### 3.6 Verification — how to confirm
-
-One verification step per criterion. Name the action and the expected result.
-
-```
-CRITERIA:  A GET /health request returns HTTP 200 when the database is reachable.
-VERIFY:    curl -i http://localhost:8080/health returns 200 with database running.
-
-CRITERIA:  A GET /health request returns HTTP 503 when the database is not reachable.
-VERIFY:    Stop the database. curl -i http://localhost:8080/health returns 503.
-```
+The prose rules above (§1, §2) apply to every part of the spec: active voice, short sentences, one word = one meaning, fenced code blocks.
 
 ## 4. Controlled Vocabulary Quick Reference
 
@@ -434,16 +353,9 @@ STE was designed for hardware maintenance. These adaptations apply it to softwar
 
 Keep the **rules** (one meaning, active voice, short sentences, testable criteria). Adapt the **vocabulary** to your domain. If you introduce a domain word (e.g., `deploy`, `rollback`), define it once in the document and use it consistently.
 
-## 8. When to Use This Skill
-
-Load this skill when:
-- Writing or revising technical documentation (README, API docs, runbooks, procedures).
-- Writing task specs, tickets, or acceptance criteria.
-- Writing PR descriptions, commit messages, or release notes.
-- Reviewing another agent's or person's text for ambiguity.
-- You are asked to "write clearly" or "make this unambiguous."
+## 8. When Not to Use This Skill
 
 Do **not** load this skill for:
 - Creative writing, marketing copy, or conversational responses.
-- Code comments (follow the codebase's comment style instead).
+- Code comments (follow the codebase's comment style instead). Fenced code blocks in documentation are in scope — see §1.10.
 - Oral communication or chat messages.
