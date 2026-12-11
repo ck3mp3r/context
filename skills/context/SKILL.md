@@ -104,6 +104,28 @@ This section exists so the sender understands the cost of reuse. It is not a man
 
 *Origin: five developer tasks chained in one context produced an unrunnable recorded pattern (`nu -c` invocation), a per-mode coverage blind spot (`turn_started`), and a rework cycle — all caught by fresh-eyes review, none by the stale executor.*
 
+## Stop and Steer
+
+Applies when an in-flight A2A task needs an amendment.
+
+Do not *stack* a follow-up task. A stacked task waits for the original to finish. The original then completes with stale output. You must then send a rework task. That costs two tasks and one wasted run.
+
+Instead, stop the in-flight task and steer it.
+
+**Mechanics:**
+
+1. Cancel the running task with `tasks_cancel`.
+2. Re-send the amended requirement with `tasks_send`, using the same `contextId`.
+
+Same context id keeps the agent's working state. The agent folds in the amendment. It does not start over. It does not finish wrong.
+
+**Use it in exactly two cases:**
+
+1. An amendment to an already-running A2A task is required.
+2. You are directly told to "stop and steer".
+
+**Anti-pattern — stacking:** queue a second task that waits for the original to finish and then redoes it. Never do this. The original finishes against the old requirement, and the second task pays again for work already done.
+
 ## Session Notes (Multi-Session Work)
 
 For work spanning multiple sessions or surviving context compaction:
