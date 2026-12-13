@@ -721,17 +721,17 @@ const [frontmatter, body] = parseFrontmatter(skill.content);
 // body => "# Deploy to K8s\n\n## Prerequisites..."
 
 // 4. Update session note with skill reference
-// note_edit REQUIRES the etag returned by a fresh note_read
-const { etag } = note_read({ note_id: "session_note_id", format: "json" });
+// note_edit requires the range etag of each patch target
+const range = note_read({ note_id: "session_note_id", ranges: [{ start: 1, end: 3 }], format: "json" });
 
 // Each patch replaces lines [start, end] (1-indexed, inclusive)
 note_edit({
   note_id: "session_note_id",
-  etag,
   patches: [
     {
       start: 1,
       end: 3,
+      etag: range.etags[0].etag,
       content: [
         "## Current Task",
         "Deploying microservice to K8s cluster",
@@ -890,17 +890,17 @@ task_transition({ task_ids: ["3e7d9a4f"], status: "in_progress" })
 task_transition({ task_ids: ["3e7d9a4f"], status: "done" })
 
 // Update session note with findings
-// note_edit REQUIRES the etag returned by a fresh note_read
-const { etag } = note_read({ note_id: "9c8d7e6f", format: "json" });
+// note_edit requires the range etag of each patch target
+const range = note_read({ note_id: "9c8d7e6f", ranges: [{ start: 1, end: 5 }], format: "json" });
 
 // Each patch replaces lines [start, end] (1-indexed, inclusive)
 note_edit({
   note_id: "9c8d7e6f",
-  etag,
   patches: [
     {
       start: 1,
       end: 5,
+      etag: range.etags[0].etag,
       content: [
         "## Goal",
         "Implement JWT-based authentication system for API",

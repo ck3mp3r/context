@@ -89,35 +89,11 @@ async fn range_read(
     text_json(&result)
 }
 
-async fn full_etag(tools: &NoteTools<SqliteDatabase>, note_id: &str) -> String {
-    let params = ReadNoteParams {
-        note_id: note_id.to_string(),
-        ranges: None,
-        format: Some("json".to_string()),
-        anchor: None,
-    };
-
-    let result = tools
-        .note_read(Parameters(params))
-        .await
-        .expect("full read should succeed");
-    text_json(&result)["etag"]
-        .as_str()
-        .expect("full read should return an etag")
-        .to_string()
-}
-
 fn range_etag(response: &Value, index: usize) -> String {
     response["etags"][index]["etag"]
         .as_str()
         .expect("range read should return an etag per range")
         .to_string()
-}
-
-fn stale_of(etag: &str) -> String {
-    let mut chars: Vec<char> = etag.chars().collect();
-    chars[0] = if chars[0] == '0' { '1' } else { '0' };
-    chars.into_iter().collect()
 }
 
 fn patch(start: usize, end: usize, content: &str, etag: Option<String>) -> LinePatch {
@@ -140,10 +116,9 @@ fn anchor_patch(anchor: &str, content: &str, etag: Option<String>) -> LinePatch 
     }
 }
 
-fn edit_params(note_id: &str, etag: Option<String>, patches: Vec<LinePatch>) -> EditNoteParams {
+fn edit_params(note_id: &str, patches: Vec<LinePatch>) -> EditNoteParams {
     EditNoteParams {
         note_id: note_id.to_string(),
-        etag,
         title: None,
         tags: None,
         parent_id: None,
@@ -281,7 +256,7 @@ async fn editing_a_disjoint_range_keeps_this_range_etag() {
     let far = range_read(&tools, &note_id, &[(7, 9)], Some("json")).await;
     let far_etag = range_etag(&far, 0);
 
-    let params = edit_params(&note_id, None, vec![patch(7, 9, "NEW", Some(far_etag))]);
+    let params = edit_params(&note_id, vec![patch(7, 9, "NEW", Some(far_etag))]);
     tools
         .note_edit(Parameters(params))
         .await
@@ -306,7 +281,6 @@ async fn editing_within_a_range_changes_its_etag() {
 
     let params = edit_params(
         &note_id,
-        None,
         vec![patch(2, 4, "CHANGED", Some(before_etag.clone()))],
     );
     tools
@@ -330,7 +304,6 @@ async fn mismatched_patch_etag_is_rejected_and_content_stays_unchanged() {
 
     let params = edit_params(
         &note_id,
-        None,
         vec![patch(2, 3, "X", Some("deadbeef".to_string()))],
     );
     let error = tools
@@ -353,15 +326,15 @@ async fn mismatched_patch_etag_is_rejected_and_content_stays_unchanged() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn patch_without_etag_and_without_whole_note_etag_is_rejected() {
+async fn patch_without_etag_is_rejected() {
     let (db, tools) = setup_tools().await;
     let note_id = create_note(&db, NINE_LINES).await;
 
-    let params = edit_params(&note_id, None, vec![patch(2, 3, "X", None)]);
+    let params = edit_params(&note_id, vec![patch(2, 3, "X", None)]);
     let error = tools
         .note_edit(Parameters(params))
         .await
-        .expect_err("a patch without an etag and no whole-note etag must be rejected");
+        .expect_err("a patch without an etag must be rejected");
 
     assert_eq!(error.code, ErrorCode::INVALID_PARAMS);
     assert!(
@@ -380,35 +353,11 @@ async fn patch_without_etag_and_without_whole_note_etag_is_rejected() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn whole_note_etag_still_rejects_stale_metadata_edits() {
-    let (db, tools) = setup_tools().await;
-    let note_id = create_note(&db, NINE_LINES).await;
-
-    let etag = full_etag(&tools, &note_id).await;
-    let mut params = edit_params(&note_id, Some(stale_of(&etag)), vec![]);
-    params.title = Some("Renamed".to_string());
-
-    let error = tools
-        .note_edit(Parameters(params))
-        .await
-        .expect_err("a stale whole-note etag must be rejected");
-
-    assert_eq!(error.code, ErrorCode::INVALID_PARAMS);
-    assert_eq!(
-        error.message.as_ref(),
-        "Note has been modified since last read. Please re-read the note before editing."
-    );
-
-    let unchanged = db.notes().get(&note_id).await.expect("Get should succeed");
-    assert_eq!(unchanged.title, "Range Note");
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn metadata_only_edit_without_an_etag_succeeds() {
     let (db, tools) = setup_tools().await;
     let note_id = create_note(&db, NINE_LINES).await;
 
-    let mut params = edit_params(&note_id, None, vec![]);
+    let mut params = edit_params(&note_id, vec![]);
     params.title = Some("New Title".to_string());
 
     tools
@@ -418,6 +367,27 @@ async fn metadata_only_edit_without_an_etag_succeeds() {
 
     let updated = db.notes().get(&note_id).await.expect("Get should succeed");
     assert_eq!(updated.title, "New Title");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn metadata_only_edit_ignores_a_top_level_etag_key() {
+    let (db, tools) = setup_tools().await;
+    let note_id = create_note(&db, NINE_LINES).await;
+
+    let params: EditNoteParams = serde_json::from_value(json!({
+        "note_id": note_id.clone(),
+        "etag": "deadbeef",
+        "title": "Renamed",
+    }))
+    .expect("a payload with a top-level etag key must deserialize");
+
+    tools
+        .note_edit(Parameters(params))
+        .await
+        .expect("a top-level etag key must be ignored");
+
+    let updated = db.notes().get(&note_id).await.expect("Get should succeed");
+    assert_eq!(updated.title, "Renamed");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -448,46 +418,11 @@ async fn metadata_only_edit_without_a_patches_field_succeeds() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn metadata_only_edit_succeeds_with_a_current_whole_note_etag() {
-    let (db, tools) = setup_tools().await;
-    let note_id = create_note(&db, NINE_LINES).await;
-
-    let etag = full_etag(&tools, &note_id).await;
-    let mut params = edit_params(&note_id, Some(etag), vec![]);
-    params.title = Some("Renamed".to_string());
-
-    tools
-        .note_edit(Parameters(params))
-        .await
-        .expect("a metadata-only edit with the current etag must succeed");
-
-    let updated = db.notes().get(&note_id).await.expect("Get should succeed");
-    assert_eq!(updated.title, "Renamed");
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn whole_note_etag_covers_patches_without_range_etags() {
-    let (db, tools) = setup_tools().await;
-    let note_id = create_note(&db, NINE_LINES).await;
-
-    let etag = full_etag(&tools, &note_id).await;
-    let params = edit_params(&note_id, Some(etag), vec![patch(2, 2, "X", None)]);
-
-    tools
-        .note_edit(Parameters(params))
-        .await
-        .expect("a whole-note etag must cover patches without range etags");
-
-    let updated = db.notes().get(&note_id).await.expect("Get should succeed");
-    assert_eq!(updated.content, "L1\nX\nL3\nL4\nL5\nL6\nL7\nL8\nL9");
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn patch_out_of_bounds_is_rejected_before_any_write() {
     let (db, tools) = setup_tools().await;
     let note_id = create_note(&db, NINE_LINES).await;
 
-    let params = edit_params(&note_id, None, vec![patch(8, 20, "X", Some("abc".into()))]);
+    let params = edit_params(&note_id, vec![patch(8, 20, "X", Some("abc".into()))]);
     let error = tools
         .note_edit(Parameters(params))
         .await
@@ -500,21 +435,22 @@ async fn patch_out_of_bounds_is_rejected_before_any_write() {
 }
 
 #[test]
-fn edit_note_params_deserializes_old_and_new_payloads() {
-    let old: EditNoteParams = serde_json::from_str(
+fn edit_note_params_deserializes_payloads_with_and_without_patch_etags() {
+    let with_top_level_etag: EditNoteParams = serde_json::from_str(
         r#"{"note_id":"n1","etag":"abcd1234","patches":[{"start":1,"end":2,"content":"x","etag":"beef1234"}]}"#,
     )
-    .expect("the old payload shape must deserialize");
-    assert_eq!(old.etag.as_deref(), Some("abcd1234"));
-    assert_eq!(old.patches[0].etag.as_deref(), Some("beef1234"));
-    assert_eq!(old.patches[0].start, Some(1));
-    assert_eq!(old.patches[0].end, Some(2));
-    assert_eq!(old.patches[0].anchor, None);
+    .expect("a payload with a top-level etag key must deserialize");
+    assert_eq!(
+        with_top_level_etag.patches[0].etag.as_deref(),
+        Some("beef1234")
+    );
+    assert_eq!(with_top_level_etag.patches[0].start, Some(1));
+    assert_eq!(with_top_level_etag.patches[0].end, Some(2));
+    assert_eq!(with_top_level_etag.patches[0].anchor, None);
 
     let new: EditNoteParams =
         serde_json::from_str(r#"{"note_id":"n1","patches":[{"start":1,"end":2,"content":"x"}]}"#)
             .expect("a payload without any etag must deserialize");
-    assert_eq!(new.etag, None);
     assert_eq!(new.patches[0].etag, None);
 
     let anchored: EditNoteParams = serde_json::from_value(json!({
@@ -643,11 +579,15 @@ async fn anchor_etag_survives_lines_inserted_above_the_section() {
     let before_etag = section_etag(&before).to_string();
     assert_eq!(before["resolved_range"], json!({"start": 3, "end": 5}));
 
-    let etag = full_etag(&tools, &note_id).await;
+    let header = range_read(&tools, &note_id, &[(1, 1)], Some("json")).await;
     let params = edit_params(
         &note_id,
-        Some(etag),
-        vec![patch(1, 1, "A\nB\nC\nD\nE\nPreamble", None)],
+        vec![patch(
+            1,
+            1,
+            "A\nB\nC\nD\nE\nPreamble",
+            Some(range_etag(&header, 0)),
+        )],
     );
     tools
         .note_edit(Parameters(params))
@@ -729,7 +669,6 @@ async fn anchor_patch_applies_at_the_resolved_range() {
 
     let params = edit_params(
         &note_id,
-        None,
         vec![anchor_patch("## Foo", "## Foo\nREPLACED", Some(etag))],
     );
     let result = tools
@@ -752,11 +691,15 @@ async fn anchor_patch_follows_lines_inserted_above_the_section() {
     let before = anchor_read(&tools, &note_id, "## Foo", Some("json")).await;
     let etag = section_etag(&before).to_string();
 
-    let whole = full_etag(&tools, &note_id).await;
+    let header = range_read(&tools, &note_id, &[(1, 1)], Some("json")).await;
     let insert = edit_params(
         &note_id,
-        Some(whole),
-        vec![patch(1, 1, "A\nB\nC\nD\nE\nPreamble", None)],
+        vec![patch(
+            1,
+            1,
+            "A\nB\nC\nD\nE\nPreamble",
+            Some(range_etag(&header, 0)),
+        )],
     );
     tools
         .note_edit(Parameters(insert))
@@ -777,7 +720,6 @@ async fn anchor_patch_follows_lines_inserted_above_the_section() {
 
     let params = edit_params(
         &note_id,
-        None,
         vec![anchor_patch(
             "## Foo",
             "## Foo\nFoo body one\nFoo body two\nFoo body three",
@@ -804,24 +746,19 @@ async fn stale_section_etag_is_rejected_and_content_stays_unchanged() {
     let read = anchor_read(&tools, &note_id, "## Foo", Some("json")).await;
     let stale = section_etag(&read).to_string();
 
-    let whole = full_etag(&tools, &note_id).await;
+    let body = range_read(&tools, &note_id, &[(4, 4)], Some("json")).await;
     let inner_edit = edit_params(
         &note_id,
-        Some(whole),
-        vec![patch(4, 4, "Foo body CHANGED", None)],
+        vec![patch(4, 4, "Foo body CHANGED", Some(range_etag(&body, 0)))],
     );
     tools
         .note_edit(Parameters(inner_edit))
         .await
-        .expect("editing inside the section must succeed with the whole-note etag");
+        .expect("editing inside the section must succeed with the range etag");
 
     let changed = "Preamble\n\n## Foo\nFoo body CHANGED\nFoo body two\n## Bar\nBar body";
 
-    let params = edit_params(
-        &note_id,
-        None,
-        vec![anchor_patch("## Foo", "x", Some(stale))],
-    );
+    let params = edit_params(&note_id, vec![anchor_patch("## Foo", "x", Some(stale))]);
     let error = tools
         .note_edit(Parameters(params))
         .await
@@ -844,11 +781,11 @@ async fn stale_section_etag_is_rejected_and_content_stays_unchanged() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn anchor_patch_without_etag_and_without_whole_note_etag_is_rejected() {
+async fn anchor_patch_without_etag_is_rejected() {
     let (db, tools) = setup_tools().await;
     let note_id = create_note(&db, SECTIONED).await;
 
-    let params = edit_params(&note_id, None, vec![anchor_patch("## Foo", "x", None)]);
+    let params = edit_params(&note_id, vec![anchor_patch("## Foo", "x", None)]);
     let error = tools
         .note_edit(Parameters(params))
         .await
@@ -875,7 +812,7 @@ async fn anchor_patch_reports_an_unresolved_anchor_before_etag_validation() {
     let (db, tools) = setup_tools().await;
     let note_id = create_note(&db, SECTIONED).await;
 
-    let params = edit_params(&note_id, None, vec![anchor_patch("## Missing", "x", None)]);
+    let params = edit_params(&note_id, vec![anchor_patch("## Missing", "x", None)]);
     let error = tools
         .note_edit(Parameters(params))
         .await
@@ -904,7 +841,6 @@ async fn anchor_patch_reports_ambiguous_anchors_with_candidate_lines() {
 
     let params = edit_params(
         &note_id,
-        None,
         vec![anchor_patch("Alpha", "x", Some("deadbeef".to_string()))],
     );
     let error = tools
@@ -940,7 +876,7 @@ async fn patch_target_shape_is_validated() {
         anchor: Some("## Foo".to_string()),
     };
     let error = tools
-        .note_edit(Parameters(edit_params(&note_id, None, vec![both_targets])))
+        .note_edit(Parameters(edit_params(&note_id, vec![both_targets])))
         .await
         .expect_err("a patch with both targets must be rejected");
     assert_eq!(error.code, ErrorCode::INVALID_PARAMS);
@@ -962,7 +898,7 @@ async fn patch_target_shape_is_validated() {
         anchor: None,
     };
     let error = tools
-        .note_edit(Parameters(edit_params(&note_id, None, vec![no_target])))
+        .note_edit(Parameters(edit_params(&note_id, vec![no_target])))
         .await
         .expect_err("a patch without a target must be rejected");
     assert_eq!(error.code, ErrorCode::INVALID_PARAMS);
@@ -1013,7 +949,7 @@ async fn patch_target_shape_is_validated() {
 
     for (label, invalid) in invalid_shapes {
         let result = tools
-            .note_edit(Parameters(edit_params(&note_id, None, vec![invalid])))
+            .note_edit(Parameters(edit_params(&note_id, vec![invalid])))
             .await;
         let Err(error) = result else {
             panic!("a patch with {label} must be rejected");
@@ -1030,20 +966,16 @@ async fn patch_target_shape_is_validated() {
     let unchanged = db.notes().get(&note_id).await.expect("Get should succeed");
     assert_eq!(unchanged.content, SECTIONED);
 
+    let body = range_read(&tools, &note_id, &[(4, 4)], Some("json")).await;
     let empty_anchor = LinePatch {
         start: Some(4),
         end: Some(4),
         content: "Foo body X".to_string(),
-        etag: None,
+        etag: Some(range_etag(&body, 0)),
         anchor: Some(String::new()),
     };
-    let whole = full_etag(&tools, &note_id).await;
     tools
-        .note_edit(Parameters(edit_params(
-            &note_id,
-            Some(whole),
-            vec![empty_anchor],
-        )))
+        .note_edit(Parameters(edit_params(&note_id, vec![empty_anchor])))
         .await
         .expect("an empty anchor string must count as absent");
 
@@ -1064,7 +996,6 @@ async fn overlapping_anchor_patches_are_rejected_and_content_stays_unchanged() {
 
     let params = edit_params(
         &note_id,
-        None,
         vec![
             anchor_patch("## Foo", "one", Some(etag)),
             anchor_patch(
@@ -1236,11 +1167,15 @@ async fn note_edit_stores_multiline_replacement_verbatim() {
     let (db, tools) = setup_tools().await;
     let note_id = create_note(&db, "Alpha\nBeta\nGamma").await;
 
-    let etag = full_etag(&tools, &note_id).await;
+    let body = range_read(&tools, &note_id, &[(2, 2)], Some("json")).await;
     let params = edit_params(
         &note_id,
-        Some(etag),
-        vec![patch(2, 2, "First replacement\nSecond replacement", None)],
+        vec![patch(
+            2,
+            2,
+            "First replacement\nSecond replacement",
+            Some(range_etag(&body, 0)),
+        )],
     );
 
     tools
@@ -1308,8 +1243,7 @@ async fn list_with_query_and_status(
 }
 
 async fn edit_status(tools: &NoteTools<SqliteDatabase>, note_id: &str, status: &str) -> Value {
-    let etag = full_etag(tools, note_id).await;
-    let mut params = edit_params(note_id, Some(etag), vec![]);
+    let mut params = edit_params(note_id, vec![]);
     params.status = Some(status.to_string());
 
     let result = tools

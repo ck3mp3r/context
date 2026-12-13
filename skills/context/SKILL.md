@@ -146,11 +146,11 @@ note_create(
 
 ### Note Editing - CRITICAL
 
-**Always read before editing** — the read mode determines what etag the edit validates against.
+**Always read before editing** — each content patch carries the etag of the target it replaces.
 
-- **Full read** (no `ranges`, no `anchor`) → a whole-note `etag`
 - **Range read** (`ranges: [{start, end}]`) → per-range `etags` + `etag_scope: "range"`
 - **Anchor read** (`anchor: "## Foo"` or `anchor: "some unique text"`) → a section `etag` + `etag_scope: "section"` + `resolved_range`
+- **Full read** (no `ranges`, no `anchor`) → the whole note plus a top-level `etag`. That etag does not authorize an edit: a content patch needs the etag of its own target.
 
 **Anchor addressing is preferred** — it locates a section by heading (`## Foo`, 1-6 `#`) or a unique text line. A section etag binds only the section text, so inserting lines above the target does not invalidate it: anchor edits survive line shifts.
 
@@ -162,7 +162,7 @@ note_create(
 1. `note_read(ranges=[{start, end}])` → get those lines and a per-range `etag`
 2. `note_edit(patches=[{start, end, etag: "<range etag>", content: "..."}])`
 
-Each patch targets exactly one of `(start AND end)` XOR `anchor` — never both, never neither. A patch without an `etag` requires the whole-note `etag` (from a full read). Metadata-only edits (empty `patches`) need no `etag`.
+Each patch targets exactly one of `(start AND end)` XOR `anchor` — never both, never neither. Every content patch must carry its own `etag`; a patch without one is rejected. Metadata-only edits (empty `patches`) need no `etag`.
 
 **🚨 DANGER: Always batch multiple edits into a single `note_edit` call**
 
@@ -187,5 +187,5 @@ sync(operation="import")   — restore from git
 - Batching status updates instead of transitioning each task in real-time
 - Forgetting to promote a parent task to `in_progress` when you start subtask work
 - Linking a session note without a `project_ids` value — the note becomes unfindable
-- **Sending content patches without an etag (content patches need the whole-note etag from full note_read, or a per-patch range/section etag; metadata-only edits need no etag and no prior read)**
+- **Sending a content patch without its own etag (every content patch needs the range etag from a range read or the section etag from an anchor read; metadata-only edits need no etag and no prior read)**
 - **Making sequential `note_edit` calls instead of batching all patches in one call (causes line number misalignment)**
