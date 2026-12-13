@@ -150,7 +150,7 @@ note_create(
 
 - **Range read** (`ranges: [{start, end}]`) → per-range `etags` + `etag_scope: "range"`
 - **Anchor read** (`anchor: "## Foo"` or `anchor: "some unique text"`) → a section `etag` + `etag_scope: "section"` + `resolved_range`
-- **Full read** (no `ranges`, no `anchor`) → the whole note plus a top-level `etag`. That etag does not authorize an edit: a content patch needs the etag of its own target.
+- **Full read** (no `ranges`, no `anchor`) → the whole note.
 
 **Anchor addressing is preferred** — it locates a section by heading (`## Foo`, 1-6 `#`) or a unique text line. A section etag binds only the section text, so inserting lines above the target does not invalidate it: anchor edits survive line shifts.
 

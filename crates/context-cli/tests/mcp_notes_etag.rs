@@ -1,8 +1,7 @@
 //! Tests for the note etag contract
 //!
-//! Covers etag length, determinism, distinctness across updated_at values,
-//! stale per-patch etag rejection in note_edit, and the empty-ranges rejection
-//! in note_read. Uses the test harness in common::setup_db().
+//! Covers stale per-patch etag rejection in note_edit and the empty-ranges
+//! rejection in note_read. Uses the test harness in common::setup_db().
 
 mod common;
 
@@ -18,29 +17,6 @@ use std::sync::Arc;
 
 async fn setup_db() -> SqliteDatabase {
     common::setup_db().await
-}
-
-async fn read_etag<D: HasNotes + 'static>(tools: &NoteTools<D>, note_id: &str) -> String {
-    let params = ReadNoteParams {
-        note_id: note_id.to_string(),
-        format: Some("json".to_string()),
-        ranges: None,
-        anchor: None,
-    };
-    let result = tools
-        .note_read(Parameters(params))
-        .await
-        .expect("note_read should succeed for an existing note");
-    let content_text = match &result.content[0] {
-        ContentBlock::Text(text) => text.text.as_str(),
-        _ => panic!("Expected text content"),
-    };
-    let response: serde_json::Value =
-        serde_json::from_str(content_text).expect("note_read output should be valid JSON");
-    response["etag"]
-        .as_str()
-        .expect("note_read response should contain an etag")
-        .to_string()
 }
 
 fn read_note_json(result: &rmcp::model::CallToolResult) -> serde_json::Value {
@@ -111,74 +87,6 @@ fn make_note(id: &str, updated_at: &str) -> Note {
         updated_at: Some(updated_at.to_string()),
         deleted_at: None,
     }
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn test_note_read_etag_is_eight_characters() {
-    let db = setup_db().await;
-    let db = Arc::new(db);
-    let tools = NoteTools::new(db.clone(), ChangeNotifier::new());
-
-    db.notes()
-        .create(&make_note("note0001", "2025-01-01 00:00:00"))
-        .await
-        .expect("Create should succeed");
-
-    let etag = read_etag(&tools, "note0001").await;
-
-    assert_eq!(etag.len(), 8, "etag should be 8 characters, got: {etag}");
-    assert!(
-        etag.chars().all(|c| c.is_ascii_hexdigit()),
-        "etag should be hex, got: {etag}"
-    );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn test_note_read_etag_is_deterministic() {
-    let db = setup_db().await;
-    let db = Arc::new(db);
-    let tools = NoteTools::new(db.clone(), ChangeNotifier::new());
-
-    db.notes()
-        .create(&make_note("note0001", "2025-01-01 00:00:00"))
-        .await
-        .expect("Create should succeed");
-
-    let first = read_etag(&tools, "note0001").await;
-    let second = read_etag(&tools, "note0001").await;
-
-    assert_eq!(
-        first, "a938adc3",
-        "etag should be the first 8 hex chars of SHA256(updated_at)"
-    );
-    assert_eq!(
-        first, second,
-        "etag should not change while the note is unmodified"
-    );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn test_note_read_etag_differs_for_different_updated_at() {
-    let db = setup_db().await;
-    let db = Arc::new(db);
-    let tools = NoteTools::new(db.clone(), ChangeNotifier::new());
-
-    db.notes()
-        .create(&make_note("note0001", "2025-01-01 00:00:00"))
-        .await
-        .expect("Create should succeed");
-    db.notes()
-        .create(&make_note("note0002", "2025-01-01 00:00:01"))
-        .await
-        .expect("Create should succeed");
-
-    let first = read_etag(&tools, "note0001").await;
-    let second = read_etag(&tools, "note0002").await;
-
-    assert_ne!(
-        first, second,
-        "notes with different updated_at should have different etags"
-    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -348,7 +348,7 @@ impl<D: Database + 'static> McpServer<D> {
     }
 
     #[tool(
-        description = "Read note. Full read returns the whole-note etag; a range read returns one etag per range (etag_scope='range'); an anchor read resolves a heading like '## Foo' or a unique text line to one section (etag_scope='section'). Content is TOON (line numbers) unless format='json'. Ranges: omit=full; an empty array is an error. Mutually exclusive with anchor."
+        description = "Read note. A range read returns one etag per range (etag_scope='range'); an anchor read resolves a heading like '## Foo' or a unique text line to one section (etag_scope='section'). Content is TOON (line numbers) unless format='json'. Ranges: omit=full; an empty array is an error. Mutually exclusive with anchor."
     )]
     pub async fn note_read(
         &self,

@@ -1092,6 +1092,41 @@ async fn full_note_read_toon_mode_numbers_every_line() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn full_note_read_returns_no_top_level_etag_and_is_repeatable() {
+    let (db, tools) = setup_tools().await;
+    let note_id = create_note(&db, NINE_LINES).await;
+
+    let full_read = |note_id: &str| ReadNoteParams {
+        note_id: note_id.to_string(),
+        ranges: None,
+        anchor: None,
+        format: Some("json".to_string()),
+    };
+
+    let first = tools
+        .note_read(Parameters(full_read(&note_id)))
+        .await
+        .expect("full read should succeed");
+    let response = text_json(&first);
+
+    assert!(
+        response.get("etag").is_none(),
+        "a full read must not carry a top-level etag, got: {response}"
+    );
+
+    let second = tools
+        .note_read(Parameters(full_read(&note_id)))
+        .await
+        .expect("a second full read should succeed");
+
+    assert_eq!(
+        text_json(&second),
+        response,
+        "an unmodified note must return the same full-read response"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn anchor_read_rejects_empty_and_whitespace_only_anchors() {
     let (db, tools) = setup_tools().await;
     let note_id = create_note(&db, SECTIONED).await;

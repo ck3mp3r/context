@@ -22,14 +22,6 @@ use context_core::{HasNotes, Note, NoteQuery, NoteRepository, NoteStatus, PageSo
 // ETag Helper
 // =============================================================================
 
-/// Compute ETag from updated_at timestamp for concurrency control.
-/// Returns an 8-character hex string (truncated SHA256 hash).
-fn compute_etag(updated_at: &str) -> String {
-    let mut hasher = sha2::Sha256::new();
-    sha2::Digest::update(&mut hasher, updated_at.as_bytes());
-    hash_prefix(&hasher.finalize())
-}
-
 /// Compute the ETag of a single line range from its bounds and current text.
 /// Returns an 8-character hex string (truncated SHA256 hash).
 fn compute_range_etag(start: usize, end: usize, range_text: &str) -> String {
@@ -531,7 +523,7 @@ impl<D: HasNotes + 'static> NoteTools<D> {
     }
 
     #[tool(
-        description = "Read note. Full read returns the whole-note etag; a range read returns one etag per range (etag_scope='range'); an anchor read resolves a heading like '## Foo' or a unique text line to one section (etag_scope='section'). Content is TOON (line numbers) unless format='json'. Ranges: omit=full; an empty array is an error."
+        description = "Read note. A range read returns one etag per range (etag_scope='range'); an anchor read resolves a heading like '## Foo' or a unique text line to one section (etag_scope='section'). Content is TOON (line numbers) unless format='json'. Ranges: omit=full; an empty array is an error."
     )]
     pub async fn note_read(
         &self,
@@ -614,17 +606,12 @@ impl<D: HasNotes + 'static> NoteTools<D> {
                     )
                 })?;
 
-                // Compute etag from updated_at
-                let etag = compute_etag(note.updated_at.as_ref().unwrap_or(&String::new()));
-
                 // Apply TOON formatting by default (can opt-out with format="json")
                 if params.0.format.as_deref() != Some("json") {
                     note.content = format_as_toon(&note.content, 1);
                 }
 
-                // Create response with etag
-                let mut note_json = serde_json::to_value(&note).unwrap();
-                note_json["etag"] = serde_json::Value::String(etag);
+                let note_json = serde_json::to_value(&note).unwrap();
 
                 Ok(CallToolResult::success(vec![ContentBlock::text(
                     serde_json::to_string_pretty(&note_json).unwrap(),
