@@ -239,24 +239,8 @@ async fn test_note_edit() {
     };
     db.notes().create(&note).await.unwrap();
 
-    // First read the note to get the etag
-    let read_params = ReadNoteParams {
-        note_id: "note0001".to_string(),
-        format: Some("json".to_string()),
-        ranges: None,
-        anchor: None,
-    };
-    let read_result = tools.note_read(Parameters(read_params)).await.unwrap();
-    let read_text = match &read_result.content[0] {
-        ContentBlock::Text(text) => text.text.as_str(),
-        _ => panic!("Expected text content"),
-    };
-    let read_response: serde_json::Value = serde_json::from_str(read_text).unwrap();
-    let etag = read_response["etag"].as_str().unwrap().to_string();
-
     let params = EditNoteParams {
         note_id: "note0001".to_string(),
-        etag: Some(etag),
         title: Some("Updated".to_string()),
         tags: Some(vec!["updated".to_string()]),
         project_ids: None,
@@ -303,7 +287,6 @@ async fn test_note_edit_metadata_without_etag() {
 
     let params = EditNoteParams {
         note_id: "note0001".to_string(),
-        etag: None,
         title: Some("Updated".to_string()),
         tags: None,
         project_ids: None,
@@ -335,7 +318,6 @@ async fn test_note_edit_not_found() {
 
     let params = EditNoteParams {
         note_id: "nonexist".to_string(),
-        etag: Some("some-etag".to_string()),
         title: Some("Updated".to_string()),
         tags: None,
         project_ids: None,
@@ -956,24 +938,8 @@ async fn test_note_edit_with_patches() {
     };
     db.notes().create(&note).await.unwrap();
 
-    // First read the note to get the etag
-    let read_params = ReadNoteParams {
-        note_id: "note0001".to_string(),
-        format: Some("json".to_string()),
-        ranges: None,
-        anchor: None,
-    };
-    let read_result = tools.note_read(Parameters(read_params)).await.unwrap();
-    let read_text = match &read_result.content[0] {
-        ContentBlock::Text(text) => text.text.as_str(),
-        _ => panic!("Expected text content"),
-    };
-    let read_response: serde_json::Value = serde_json::from_str(read_text).unwrap();
-    let etag = read_response["etag"].as_str().unwrap().to_string();
-
     let params = EditNoteParams {
         note_id: "note0001".to_string(),
-        etag: Some(etag),
         title: None,
         tags: None,
         project_ids: None,
@@ -989,7 +955,7 @@ async fn test_note_edit_with_patches() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn test_note_edit_with_etag() {
+async fn test_note_edit_updates_the_title() {
     let db = setup_db().await;
     let db = Arc::new(db);
     let tools = NoteTools::new(db.clone(), ChangeNotifier::new());
@@ -1012,24 +978,8 @@ async fn test_note_edit_with_etag() {
     };
     db.notes().create(&note).await.unwrap();
 
-    // First read the note to get the etag
-    let read_params = ReadNoteParams {
-        note_id: "note0001".to_string(),
-        format: Some("json".to_string()),
-        ranges: None,
-        anchor: None,
-    };
-    let read_result = tools.note_read(Parameters(read_params)).await.unwrap();
-    let read_text = match &read_result.content[0] {
-        ContentBlock::Text(text) => text.text.as_str(),
-        _ => panic!("Expected text content"),
-    };
-    let read_response: serde_json::Value = serde_json::from_str(read_text).unwrap();
-    let etag = read_response["etag"].as_str().unwrap().to_string();
-
     let params = EditNoteParams {
         note_id: "note0001".to_string(),
-        etag: Some(etag),
         title: Some("Updated".to_string()),
         tags: None,
         project_ids: None,

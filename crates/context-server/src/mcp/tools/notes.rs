@@ -22,14 +22,6 @@ use context_core::{HasNotes, Note, NoteQuery, NoteRepository, NoteStatus, PageSo
 // ETag Helper
 // =============================================================================
 
-/// Compute ETag from updated_at timestamp for concurrency control.
-/// Returns an 8-character hex string (truncated SHA256 hash).
-fn compute_etag(updated_at: &str) -> String {
-    let mut hasher = sha2::Sha256::new();
-    sha2::Digest::update(&mut hasher, updated_at.as_bytes());
-    hash_prefix(&hasher.finalize())
-}
-
 /// Compute the ETag of a single line range from its bounds and current text.
 /// Returns an 8-character hex string (truncated SHA256 hash).
 fn compute_range_etag(start: usize, end: usize, range_text: &str) -> String {
@@ -333,10 +325,6 @@ pub struct RestoreNoteParams {
 pub struct EditNoteParams {
     #[schemars(description = "Note ID")]
     pub note_id: String,
-    #[schemars(
-        description = "Whole-note ETag from note_read. Optional for metadata-only edits (no patches); content patches require the whole-note etag or a per-patch range/section etag. A provided etag is still validated."
-    )]
-    pub etag: Option<String>,
     #[schemars(description = "Note title (optional)")]
     pub title: Option<String>,
     #[schemars(description = "Tags. Use parent:NOTE_ID, related:NOTE_ID. Replaces all existing.")]
@@ -535,7 +523,7 @@ impl<D: HasNotes + 'static> NoteTools<D> {
     }
 
     #[tool(
-        description = "Read note. Full read returns the whole-note etag; a range read returns one etag per range (etag_scope='range'); an anchor read resolves a heading like '## Foo' or a unique text line to one section (etag_scope='section'). Content is TOON (line numbers) unless format='json'. Ranges: omit=full; an empty array is an error."
+        description = "Read note. A range read returns one etag per range (etag_scope='range'); an anchor read resolves a heading like '## Foo' or a unique text line to one section (etag_scope='section'). Content is TOON (line numbers) unless format='json'. Ranges: omit=full; an empty array is an error."
     )]
     pub async fn note_read(
         &self,
@@ -618,17 +606,12 @@ impl<D: HasNotes + 'static> NoteTools<D> {
                     )
                 })?;
 
-                // Compute etag from updated_at
-                let etag = compute_etag(note.updated_at.as_ref().unwrap_or(&String::new()));
-
                 // Apply TOON formatting by default (can opt-out with format="json")
                 if params.0.format.as_deref() != Some("json") {
                     note.content = format_as_toon(&note.content, 1);
                 }
 
-                // Create response with etag
-                let mut note_json = serde_json::to_value(&note).unwrap();
-                note_json["etag"] = serde_json::Value::String(etag);
+                let note_json = serde_json::to_value(&note).unwrap();
 
                 Ok(CallToolResult::success(vec![ContentBlock::text(
                     serde_json::to_string_pretty(&note_json).unwrap(),
@@ -681,24 +664,19 @@ impl<D: HasNotes + 'static> NoteTools<D> {
     }
 
     #[tool(
-        description = "Edit note. Metadata-only edits (empty patches) need no etag; a provided whole-note etag is still validated. Content patches require the whole-note etag from full note_read, or one range etag (range read) or section etag (anchor read) per patch. Each patch targets a line range or an anchor. Updates metadata and/or applies patches."
+        description = "Edit note. Metadata-only edits (empty patches) need no etag. Every content patch requires its own etag: a range etag (range read) or a section etag (anchor read). Each patch targets a line range or an anchor. Updates metadata and/or applies patches."
     )]
     pub async fn note_edit(
         &self,
         params: Parameters<EditNoteParams>,
     ) -> Result<CallToolResult, McpError> {
-        // Get existing note to validate etag
+        // Get existing note to validate every patch target
         let current_note = self
             .db
             .notes()
             .get(&params.0.note_id)
             .await
             .map_err(map_db_error)?;
-
-        // Compute current etag from updated_at
-        let current_etag = compute_etag(current_note.updated_at.as_ref().unwrap_or(&String::new()));
-
-        let provided_etag = params.0.etag.as_deref().unwrap_or("");
 
         // Resolve every patch target against the current content before any etag
         // validation. Exactly one target shape is allowed per patch.
@@ -727,17 +705,6 @@ impl<D: HasNotes + 'static> NoteTools<D> {
             resolved.push((range, patch.content.clone()));
         }
 
-        // A non-empty whole-note etag must match the current note
-        if !provided_etag.is_empty() && current_etag != provided_etag {
-            return Err(McpError::invalid_params(
-                "Note has been modified since last read. Please re-read the note before editing.",
-                Some(serde_json::json!({
-                    "note_id": params.0.note_id,
-                    "provided_etag": provided_etag
-                })),
-            ));
-        }
-
         // Validate every patch etag against the content fetched before any write.
         // A line patch binds its range etag; an anchor patch binds its section etag.
         for (patch, ((start, end), _content)) in params.0.patches.iter().zip(resolved.iter()) {
@@ -759,13 +726,10 @@ impl<D: HasNotes + 'static> NoteTools<D> {
 
             let patch_etag = patch.etag.as_deref().unwrap_or("");
 
-            // Without a target etag the whole-note etag must cover this patch
-            let missing_etag = patch_etag.is_empty();
-
-            if missing_etag && provided_etag.is_empty() {
+            if patch_etag.is_empty() {
                 return Err(McpError::invalid_params(
                     format!(
-                        "Patch for lines ({start}, {end}) has no etag. Provide the range etag from note_read or the whole-note etag."
+                        "Patch for lines ({start}, {end}) has no etag. Provide the range etag from a range read or the section etag from an anchor read."
                     ),
                     Some(serde_json::json!({
                         "note_id": params.0.note_id,
@@ -773,10 +737,6 @@ impl<D: HasNotes + 'static> NoteTools<D> {
                         "end": end
                     })),
                 ));
-            }
-
-            if missing_etag {
-                continue;
             }
 
             let range_text = current_lines[start - 1..end].join("\n");
