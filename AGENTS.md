@@ -100,6 +100,17 @@ mod mod_test;
 - If a test needs to inspect internal state, the test is testing implementation details — rewrite it to assert outcomes through the public API, not add a backdoor
 - `pub(crate)` on a field or method just so tests can peek at internal state is the same code smell as a test-only accessor
 
+### Banned Test Anti-Patterns
+
+These patterns are banned. They assert what the compiler already enforces, and they inflate the test count without testing behavior.
+
+- ❌ NO: Compile-time trait-bound probes — `fn assert_send<T: Send>() {}` / `assert_send::<MyType>()` and any `assert_<Trait>` variant. If the bound did not hold, the crate would not compile.
+- ❌ NO: A test that only asserts a type implements a trait, without calling a method and checking the result
+- ❌ NO: Tests with empty or trivial bodies, or tests that only check a constant. Every test calls at least one function and asserts at least one observable result.
+- ❌ NO: Tests that re-test compiler guarantees — `Send`, `Sync`, `Unpin`, `Clone`, `Default`, trait bounds
+- ✅ YES: Call the function with real arguments, assert on the return value or an observable side effect, and inject controlled inputs with mockall mocks
+- ✅ YES: A behavioral test fails when the implementation is wrong and passes when it is right. A test that passes regardless of the implementation is not a test.
+
 ### Mocking
 
 Use `mockall` for external dependencies (git, filesystem, network, time). Prefer trait-based abstractions for mockable interfaces, and mock at the boundary rather than in the middle of business logic.
@@ -165,6 +176,16 @@ cargo llvm-cov --workspace --ignore-filename-regex '(/test/|/test$)' --summary-o
 - `--fail-under-lines <N>` exits non-zero when total line coverage drops below `N` percent. No threshold is enforced yet.
 - Baseline (measured with the command above): 71.56% lines, 73.16% regions, 60.95% functions.
 - Full workflow, output formats, per-crate runs, and CI integration: `docs/coverage.md`.
+
+### All-Features Test Gate
+
+`--all-targets` does not compile test code gated behind `#[cfg(feature = "testing")]` (for example, cross-crate mockall mocks). Feature-gated test code compiles only in an all-features run. When a change touches a feature-gated trait, mock, or test module, run the full battery before review:
+
+```bash
+cargo clippy --all-features --all-targets
+cargo nextest run --workspace --all-features
+cargo test --doc --all-features
+```
 
 ## Code Quality
 
@@ -267,6 +288,7 @@ Parallel agents will corrupt each other's builds and produce interleaved file ed
 - Delegate one developer task at a time
 - Wait for it to complete before delegating the next
 - Researcher and reviewer agents may run in parallel with each other, but never alongside a developer
+- Never stop a process you did not start. The `target/` build cache and the dev server are shared between agents, and killing a cargo or server process corrupts another agent's session. Report the conflict and let the owner stop the process.
 
 ### Review Before Commit
 
@@ -280,6 +302,13 @@ cargo test --doc
 
 A reviewer subagent must sign off before committing. Clippy warnings are
 build failures. `#[allow(...)]` is never acceptable — fix the code instead.
+
+A review is a judgement about the change, not a restatement of the developer report. The verdict requires all of these checks:
+
+- ✅ Diff the change against the task spec, including every change the report does not mention — an unreported change is the highest-yield finding
+- ✅ Load-bearing claims checked by inspection: lockfile deltas, moved imports, counts that must be exact
+- ✅ Test adequacy: does a test fail without this change? If the behavior is unpinned, that is a finding
+- ✅ No violation is exempt because it is pre-existing. The reviewer records the origin in the verdict, and every flagged violation leaves the review as its own scheduled fix task. A verdict that records a violation without scheduling its fix has failed.
 
 ### `unwrap()` / `expect()` Policy
 
@@ -336,6 +365,20 @@ pub use project::SqliteProjectRepository;
 ```
 
 c5t `mod.rs` files do not use region comments. Keep declarations first, then test modules, then re-exports.
+
+### File Size Limits
+
+- Any production source file and any test file has a 500-line limit. The limit applies going forward — it is not retroactively enforced on existing files.
+- When a source file reaches the limit, split it into topical submodules in a subdirectory of the same name (e.g. `src/session.rs` → `src/session/lifecycle.rs`, `src/session/cancel.rs`). Shared support code stays in `src/session/support.rs`. The `mod` declarations and re-exports live in `src/session/mod.rs`.
+- When a test file reaches the limit, split it the same way (e.g. `test/session.rs` → `test/session/lifecycle.rs`, `test/session/cancel.rs`). Shared support code stays in `test/session/support.rs`. The `#[cfg(test)]` + `#[path]` declarations in the source module wire each split file as a separate test module.
+
+### AST Query Gotchas
+
+Symbol truth comes from the AST tools. `grep` matches text, not structure — use `glob` to find files and use the AST modes to read code. Query gotchas:
+
+- An `#eq?` predicate must sit last inside the node pattern.
+- The grammar rejects `value:` on a `field_expression` node as an impossible pattern.
+- A predicate on a bare `(identifier)` is silently ignored and returns every identifier in the file.
 
 ### Scope Discipline
 
