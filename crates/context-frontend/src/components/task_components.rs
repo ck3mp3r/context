@@ -156,7 +156,20 @@ pub fn KanbanColumn(
     // WebSocket updates - refetch trigger
     let (refetch_trigger, set_refetch_trigger) = signal(0u32);
     let (loaded, set_loaded) = signal(false);
+    // The fetch epoch: every fetch of this column takes a new value, and a response applies only
+    // while its value is still current. A refetch and a load-more read two server snapshots, and a
+    // row order that moved between them makes the later response stale: appending it would render a
+    // row twice, or replace the list with a window it no longer covers.
+    let fetch_epoch = RwSignal::new(0u32);
     let ws_updates = crate::websocket::use_websocket_updates();
+
+    // Takes the next fetch epoch, so the response of the fetch that takes it applies only while no
+    // other fetch of this column started after it did.
+    let next_fetch_epoch = move || {
+        let epoch = fetch_epoch.get_untracked().wrapping_add(1);
+        fetch_epoch.set(epoch);
+        epoch
+    };
 
     // Watch for WebSocket task updates and trigger refetch. A task message names a task id, not its
     // list, so the message matches this column by the kind of data it carries; the loaded flag is
@@ -198,6 +211,7 @@ pub fn KanbanColumn(
     // instead of collapsing the column back to its first page.
     Effect::new(move |_| {
         let _ = refetch_trigger.get(); // Track WebSocket refetch trigger
+        let epoch = next_fetch_epoch();
         let list_id = list_id_signal.get_value();
         let loaded_rows = pages.offset() + KANBAN_PAGE_SIZE;
         spawn_local(async move {
@@ -212,7 +226,11 @@ pub fn KanbanColumn(
                 None, // Fetch all tasks - filter orphaned subtasks in UI (lines 136-160)
             )
             .await;
-            if let Ok(paginated) = result {
+            // A load-more that started after this fetch carries a later snapshot of the same column,
+            // and its page is the one the list should hold.
+            if fetch_epoch.get_untracked() == epoch
+                && let Ok(paginated) = result
+            {
                 set_list_total.set(paginated.total);
                 set_tasks.set(paginated.items);
             }
@@ -222,6 +240,7 @@ pub fn KanbanColumn(
 
     let load_more = move |_| {
         set_loading.set(true);
+        let epoch = next_fetch_epoch();
         let list_id = list_id_signal.get_value();
         let new_offset = pages.offset() + KANBAN_PAGE_SIZE;
 
@@ -238,9 +257,18 @@ pub fn KanbanColumn(
             )
             .await;
             if let Ok(paginated) = result {
-                set_list_total.set(paginated.total);
-                set_tasks.update(|t| t.extend(paginated.items));
+                let applied = fetch_epoch.get_untracked() == epoch;
+                if applied {
+                    set_list_total.set(paginated.total);
+                    set_tasks.update(|t| t.extend(paginated.items));
+                }
+                // A page a later fetch overtook still counts as a page the user asked for: its
+                // offset is recorded, and the refetch that overtook it reads a window covering the
+                // recorded offset plus one page.
                 pages.record(new_offset);
+                if !applied {
+                    set_refetch_trigger.update(|n| *n = n.wrapping_add(1));
+                }
             }
             set_loading.set(false);
         });

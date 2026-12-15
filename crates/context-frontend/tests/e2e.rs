@@ -126,6 +126,10 @@ const PAGED_COLUMN_ROWS: usize = COLUMN_PAGE_SIZE + 1;
 /// parent card. The two totals differ, so a guard that reads the stats count never reaches one.
 const PAGED_COLUMN_STATS: usize = PAGED_COLUMN_ROWS + 2;
 
+/// The rows that leave the paged column when the drift switch is on: a task event that moves two
+/// rows out of the column, so every row below them moves up by two.
+const PAGED_COLUMN_DRIFT_ROWS: usize = 2;
+
 /// How long the harness waits for the served origin before failing.
 const READY_TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -4805,6 +4809,127 @@ async fn scenario_kanban_refetch_keeps_loaded_pages(harness: Harness) {
 }
 
 #[test]
+fn kanban_refetch_drops_an_overtaken_page() {
+    run_scenario(
+        "kanban refetch drops an overtaken page",
+        scenario_kanban_refetch_drops_an_overtaken_page,
+    );
+}
+
+async fn scenario_kanban_refetch_drops_an_overtaken_page(harness: Harness) {
+    let Harness {
+        page,
+        server,
+        socket,
+        origin,
+        ..
+    } = harness;
+
+    // Setup: a fresh boot, then the fixture project tab and its task list child.
+    clear_session(&page).await;
+    page.goto(&origin, None)
+        .await
+        .expect("the SPA origin should load for the overtaken page pins");
+    expect(page.locator("[data-page=\"projects\"]"))
+        .with_timeout(BOOT_TIMEOUT)
+        .to_be_visible()
+        .await
+        .expect("the Projects page should render before the overtaken page pins");
+    page.locator(format!("[data-project-card=\"{PROJECT_ID}\"]"))
+        .first()
+        .click(None)
+        .await
+        .expect("the project card should open its tab");
+    wait_for_container(&page, "the project tab open", |probe| {
+        probe.wrappers == 1 && probe.active_view == "project"
+    })
+    .await;
+    page.locator("[data-tab-active=\"true\"] [data-panel=\"task-lists\"]")
+        .click(None)
+        .await
+        .expect("the Task Lists pill should be clickable");
+    let task_list_card = page.locator(format!(
+        "[data-tab-active=\"true\"] [data-task-list-card=\"{TASK_LIST_ID}\"]",
+    ));
+    expect(task_list_card.clone())
+        .with_timeout(UI_TIMEOUT)
+        .to_be_visible()
+        .await
+        .expect("the task lists panel should list the fixture task list");
+    task_list_card
+        .click(None)
+        .await
+        .expect("the task list card should open its child tab");
+    wait_for_container(&page, "the task list tab open", |probe| {
+        probe.wrappers == 2 && probe.active_view == "task-list"
+    })
+    .await;
+
+    // === A response a later fetch overtook never reaches the list ===
+    //
+    // The paged column serves two pages. The user scrolls for page two, and the stub parks that
+    // response, so its body carries the row order the column served before the task event that
+    // follows. The event moves the two top rows out of the column: every row below them moves up by
+    // two, and the row the parked page carries lands inside the window the refetch reads. The page
+    // resolves after the refetch, so an append would render that row twice.
+    let tasks_path = format!("task-lists/{TASK_LIST_ID}/tasks");
+    wait_for_kanban_column(&page, PAGED_COLUMN_LABEL, |probe| {
+        probe.present && probe.cards.len() == COLUMN_PAGE_SIZE
+    })
+    .await;
+
+    let page_two = format!("offset={COLUMN_PAGE_SIZE}");
+    server.hold_responses(&page_two);
+    scroll_kanban_column_to_bottom(&page, PAGED_COLUMN_LABEL).await;
+    server.wait_for_held_response(&page_two);
+
+    // The same message refetches the board's stats, and a stats answer rebuilds every column with a
+    // fetch of its own, which would discard the column that took the race. Holding that answer shows
+    // the list the reader keeps while the board waits, which is where a stale page lands.
+    let stats_path = format!("{TASK_LIST_ID}/stats");
+    server.hold_responses(&stats_path);
+    server.set_paged_row_drift(true);
+
+    let refetches = server.api_calls_containing(&tasks_path, "status=backlog");
+    announce_task_update(&server, &socket, &tasks_path, "status=backlog", TASK_ID);
+    server.wait_for_held_response(&stats_path);
+    settle_frame();
+    server.release_held_responses(&page_two);
+    settle_frame();
+
+    let expected: Vec<String> = (PAGED_COLUMN_DRIFT_ROWS..PAGED_COLUMN_ROWS)
+        .map(paged_task_id)
+        .collect();
+    let after_release = kanban_column_probe(&page, PAGED_COLUMN_LABEL).await;
+    let mut distinct = sorted(&after_release.cards);
+    distinct.dedup();
+    assert_eq!(
+        distinct.len(),
+        after_release.cards.len(),
+        "the refetch replaced the rows the parked page repeats, so no card renders twice: \
+         {after_release:?}"
+    );
+    assert_eq!(
+        after_release.cards, expected,
+        "the column keeps the refetched rows, including the row the parked page asked for: \
+         {after_release:?}"
+    );
+
+    // The dropped page still counts as a page the user asked for: its offset is recorded, and the
+    // refetch it triggers re-reads a window that covers the recorded offset plus one page.
+    wait_for_api_calls_containing(&server, &tasks_path, "status=backlog", refetches + 2);
+    settle_frame();
+    let settled = kanban_column_probe(&page, PAGED_COLUMN_LABEL).await;
+    assert_eq!(
+        settled.cards, expected,
+        "the refetch the drop triggers re-derives the column from the first row: {settled:?}"
+    );
+
+    // The stats answer stays parked to the end of the scenario: releasing it rebuilds every column
+    // from a fetch of its own, which replaces the list this pin reads.
+}
+
+#[test]
 fn update_pill() {
     run_scenario("update pill", scenario_update_pill);
 }
@@ -5773,6 +5898,131 @@ fn origin_answers(addr: &SocketAddr) -> bool {
     }
 }
 
+/// The row order the paged column serves, and the switch that moves it.
+///
+/// The switch stands for a task event between two fetches of one column: two rows leave the column,
+/// so every row below them moves up by two. A page whose body was built before the move then
+/// carries a row that a refetch reads after it.
+#[derive(Default)]
+struct RowDrift {
+    moved: AtomicBool,
+}
+
+impl RowDrift {
+    /// Moves the column's row order, or puts it back.
+    fn set(&self, moved: bool) {
+        self.moved.store(moved, Ordering::Relaxed);
+    }
+
+    /// Whether the column serves its moved row order.
+    fn moved(&self) -> bool {
+        self.moved.load(Ordering::Relaxed)
+    }
+}
+
+/// The responses the harness parks, so a scenario can choose the order two answers arrive in.
+///
+/// A parked response keeps the body `route` built when its request arrived, which is what lets the
+/// two snapshots differ. The connection leaves the accept loop with it, so the rest of the page
+/// keeps loading while one response waits. A needle stays armed until the harness takes it back, so
+/// every request that carries it parks: a message the app handles twice parks twice.
+#[derive(Default)]
+struct HoldStub {
+    /// The request-target needles whose responses are parked.
+    armed: Mutex<Vec<String>>,
+    /// The parked connections and the responses they are still owed, by needle.
+    parked: Mutex<Vec<Parked>>,
+}
+
+/// One parked connection and the response it is waiting for.
+struct Parked {
+    needle: String,
+    stream: TcpStream,
+    response: Response,
+}
+
+impl HoldStub {
+    fn new() -> Self {
+        Self::default()
+    }
+
+    /// Parks every response to a request whose target carries `needle`.
+    fn arm(&self, needle: &str) {
+        self.armed
+            .lock()
+            .expect("the hold stub's needles should not be poisoned")
+            .push(needle.to_string());
+    }
+
+    /// The armed needle this request carries, when the harness holds its response.
+    fn needle_for(&self, target: &str) -> Option<String> {
+        self.armed
+            .lock()
+            .expect("the hold stub's needles should not be poisoned")
+            .iter()
+            .find(|needle| target.contains(needle.as_str()))
+            .cloned()
+    }
+
+    /// Parks one response the harness holds, with the connection it belongs to.
+    fn park(&self, needle: String, stream: TcpStream, response: Response) {
+        self.parked
+            .lock()
+            .expect("the hold stub's parked responses should not be poisoned")
+            .push(Parked {
+                needle,
+                stream,
+                response,
+            });
+    }
+
+    /// How many responses one needle holds, so a scenario waits for the body it needs.
+    fn parked(&self, needle: &str) -> usize {
+        self.parked
+            .lock()
+            .map(|parked| parked.iter().filter(|held| held.needle == needle).count())
+            .unwrap_or_default()
+    }
+
+    /// Answers every response one needle parked, and closes their connections.
+    fn release(&self, needle: &str) {
+        let released = {
+            let Ok(mut parked) = self.parked.lock() else {
+                return;
+            };
+            let mut released = Vec::new();
+            let mut kept = Vec::new();
+            for held in parked.drain(..) {
+                if held.needle == needle {
+                    released.push(held);
+                } else {
+                    kept.push(held);
+                }
+            }
+            *parked = kept;
+            released
+        };
+
+        for held in released {
+            let mut stream = held.stream;
+            write_response(&mut stream, held.response);
+            close_gracefully(&mut stream);
+        }
+    }
+}
+
+/// The stubs one served request reads: the answers the harness re-stubs while a scenario runs, and
+/// the responses it parks.
+#[derive(Clone, Copy)]
+struct Stubs<'a> {
+    /// The mutable update stub: the pill re-reads `/update/status` after every announcement.
+    update: &'a UpdateStub,
+    /// The row order the paged kanban column serves.
+    drift: &'a RowDrift,
+    /// The responses the harness holds back.
+    hold: &'a HoldStub,
+}
+
 /// Serves `dist/`, the stubbed API, and the websocket stub from one loopback port the OS assigns.
 ///
 /// The server runs on its own thread inside this test process, so it cannot
@@ -5784,6 +6034,10 @@ struct StaticServer {
     requests: Arc<Mutex<Vec<String>>>,
     /// The mutable update stub: the pill re-reads `/update/status` after every announcement.
     update: Arc<UpdateStub>,
+    /// The row order the paged kanban column serves.
+    drift: Arc<RowDrift>,
+    /// The responses the harness parks, while it holds them.
+    hold: Arc<HoldStub>,
     /// The page's websocket, answered from this server's own listener.
     socket: WebSocketSlot,
     shutdown: Arc<AtomicBool>,
@@ -5807,14 +6061,27 @@ impl StaticServer {
         let log = Arc::clone(&requests);
         let update = Arc::new(UpdateStub::new());
         let stub = Arc::clone(&update);
+        let drift = Arc::new(RowDrift::default());
+        let rows = Arc::clone(&drift);
+        let hold = Arc::new(HoldStub::new());
+        let parked = Arc::clone(&hold);
         let socket = WebSocketSlot::new();
         let slot = socket.clone();
-        let thread = thread::spawn(move || accept_loop(listener, &dist, &log, &stub, &stop, &slot));
+        let thread = thread::spawn(move || {
+            let stubs = Stubs {
+                update: &stub,
+                drift: &rows,
+                hold: &parked,
+            };
+            accept_loop(listener, &dist, &log, stubs, &stop, &slot)
+        });
 
         Self {
             addr,
             requests,
             update,
+            drift,
+            hold,
             socket,
             shutdown,
             thread: Some(thread),
@@ -5840,6 +6107,35 @@ impl StaticServer {
     /// Re-stub the answer `POST /update/restart` gives.
     fn set_restart_status(&self, status: u16) {
         self.update.set_restart_status(status);
+    }
+
+    /// Moves the row order the paged column serves, or puts it back.
+    fn set_paged_row_drift(&self, moved: bool) {
+        self.drift.set(moved);
+    }
+
+    /// Parks every response to a request whose target carries `needle`, until the harness releases
+    /// them.
+    fn hold_responses(&self, needle: &str) {
+        self.hold.arm(needle);
+    }
+
+    /// Waits until the stub parks one response that carries `needle`, so a scenario moves the row
+    /// order only once the body it needs is built.
+    fn wait_for_held_response(&self, needle: &str) {
+        let deadline = Instant::now() + UI_TIMEOUT;
+        while self.hold.parked(needle) == 0 {
+            assert!(
+                Instant::now() < deadline,
+                "the stub never parked a response carrying {needle}"
+            );
+            thread::sleep(Duration::from_millis(25));
+        }
+    }
+
+    /// Answers every response the stub parked for `needle`.
+    fn release_held_responses(&self, needle: &str) {
+        self.hold.release(needle);
     }
 
     fn origin(&self) -> String {
@@ -5897,13 +6193,13 @@ fn accept_loop(
     listener: TcpListener,
     dist: &Path,
     requests: &Mutex<Vec<String>>,
-    update: &UpdateStub,
+    stubs: Stubs<'_>,
     stop: &AtomicBool,
     socket: &WebSocketSlot,
 ) {
     while !stop.load(Ordering::Relaxed) {
         match listener.accept() {
-            Ok((stream, _)) => serve_connection(stream, dist, requests, update, socket),
+            Ok((stream, _)) => serve_connection(stream, dist, requests, stubs, socket),
             Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
                 thread::sleep(Duration::from_millis(2));
             }
@@ -5919,7 +6215,7 @@ fn serve_connection(
     mut stream: TcpStream,
     dist: &Path,
     requests: &Mutex<Vec<String>>,
-    update: &UpdateStub,
+    stubs: Stubs<'_>,
     socket: &WebSocketSlot,
 ) {
     // A socket accepted from a non-blocking listener inherits the flag, and a
@@ -5945,7 +6241,11 @@ fn serve_connection(
         log.push(head.target.clone());
     }
 
-    let response = route(&head.target, dist, update);
+    let response = route(&head.target, dist, stubs);
+    if let Some(needle) = stubs.hold.needle_for(&head.target) {
+        stubs.hold.park(needle, stream, response);
+        return;
+    }
     write_response(&mut stream, response);
     close_gracefully(&mut stream);
 }
@@ -6328,16 +6628,17 @@ fn update_phase_frame(status: &str) -> String {
 ///
 /// The query string is read, not dropped: a task-list panel asks for one project's lists, so the
 /// stub answers the list that project owns.
-fn route(target: &str, dist: &Path, update: &UpdateStub) -> Response {
+fn route(target: &str, dist: &Path, stubs: Stubs<'_>) -> Response {
     let (path, query) = target.split_once('?').unwrap_or((target, ""));
     if let Some(api_path) = path.strip_prefix(API_PREFIX) {
-        return api_response(api_path, query, update);
+        return api_response(api_path, query, stubs);
     }
 
     static_response(dist, path)
 }
 
-fn api_response(path: &str, query: &str, update: &UpdateStub) -> Response {
+fn api_response(path: &str, query: &str, stubs: Stubs<'_>) -> Response {
+    let update = stubs.update;
     match path {
         "projects" => Response::json(200, &project_page()),
         "task-lists" => Response::json(200, &task_list_page(project_filter(query))),
@@ -6357,7 +6658,7 @@ fn api_response(path: &str, query: &str, update: &UpdateStub) -> Response {
                 )
             }
         }
-        _ => match record_by_path(path, query) {
+        _ => match record_by_path(path, query, stubs.drift) {
             Some(body) => Response::json(200, &body),
             None => Response::json(
                 404,
@@ -6371,7 +6672,7 @@ fn api_response(path: &str, query: &str, update: &UpdateStub) -> Response {
 ///
 /// The query string is read too: a kanban column asks for one status, so the task page answers the
 /// column that asked.
-fn record_by_path(path: &str, query: &str) -> Option<String> {
+fn record_by_path(path: &str, query: &str, drift: &RowDrift) -> Option<String> {
     if let Some(body) = project_by_path(path) {
         return Some(body);
     }
@@ -6387,6 +6688,7 @@ fn record_by_path(path: &str, query: &str) -> Option<String> {
             parent_filter(query),
             offset_filter(query),
             limit_filter(query),
+            drift,
         ));
     }
     if path == format!("task-lists/{SECOND_TASK_LIST_ID}/stats") {
@@ -6521,13 +6823,19 @@ fn task_record() -> String {
 /// column render pass carries rows of both kinds. The backlog column answers two pages, so its
 /// load-more has a second page to stop at. A request that names a parent asks for that task's
 /// subtasks, and no fixture row holds any, so it answers an empty page.
-fn task_page(status: Option<&str>, parent_id: Option<&str>, offset: usize, limit: usize) -> String {
+fn task_page(
+    status: Option<&str>,
+    parent_id: Option<&str>,
+    offset: usize,
+    limit: usize,
+    drift: &RowDrift,
+) -> String {
     if parent_id.is_some() {
         return empty_page();
     }
     match status {
         Some("review") => review_column_page(),
-        Some("backlog") => paged_column_page(offset, limit),
+        Some("backlog") => paged_column_page(offset, limit, drift),
         _ => format!(
             "{{\"items\":[{}],\"total\":1,\"limit\":25,\"offset\":0}}",
             task_record()
@@ -6540,20 +6848,34 @@ fn task_page(status: Option<&str>, parent_id: Option<&str>, offset: usize, limit
 ///
 /// The page total is the count the column's loaded pages can reach. The stats record counts two
 /// rows more, which is how the two totals come apart for a status whose subtasks render inside a
-/// parent card.
-fn paged_column_page(offset: usize, limit: usize) -> String {
-    let start = offset.min(PAGED_COLUMN_ROWS);
-    let end = (start + limit).min(PAGED_COLUMN_ROWS);
-    let items: Vec<String> = (start..end).map(paged_task_record).collect();
+/// parent card. The drift, once switched on, moves the two top rows out of the column, so every
+/// row below them moves up by two and the total shrinks to match.
+fn paged_column_page(offset: usize, limit: usize, drift: &RowDrift) -> String {
+    let moved = if drift.moved() {
+        PAGED_COLUMN_DRIFT_ROWS
+    } else {
+        0
+    };
+    let rows = PAGED_COLUMN_ROWS - moved;
+    let start = offset.min(rows);
+    let end = (start + limit).min(rows);
+    let items: Vec<String> = (start..end)
+        .map(|index| paged_task_record(index + moved))
+        .collect();
     format!(
-        "{{\"items\":[{}],\"total\":{PAGED_COLUMN_ROWS},\"limit\":{limit},\"offset\":{offset}}}",
+        "{{\"items\":[{}],\"total\":{rows},\"limit\":{limit},\"offset\":{offset}}}",
         items.join(",")
     )
 }
 
+/// The id of one row of the paged column, so a pin names the rows it expects without the order.
+fn paged_task_id(index: usize) -> String {
+    format!("e2e010{index:02}")
+}
+
 /// One row of the paged column's page, in the shape `Task` deserializes.
 fn paged_task_record(index: usize) -> String {
-    let id = format!("e2e010{index:02}");
+    let id = paged_task_id(index);
     format!(
         "{{\"id\":\"{id}\",\"list_id\":\"{TASK_LIST_ID}\",\"parent_id\":null,\"title\":\"E2E Paged Task {index}\",\"description\":null,\"status\":\"backlog\",\"priority\":3,\"tags\":[\"e2e\"],\"external_refs\":[],\"created_at\":\"2026-01-01 00:00:00\",\"updated_at\":\"2026-01-01 00:00:00\"}}"
     )
