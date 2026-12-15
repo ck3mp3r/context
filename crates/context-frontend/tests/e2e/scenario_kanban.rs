@@ -16,7 +16,7 @@ use crate::interaction::{
     announce_task_update, clear_session, scroll_kanban_column_to_bottom, settle_frame,
     wait_for_api_calls_containing, wait_for_container, wait_for_kanban_column,
 };
-use crate::probes::{KanbanColumnProbe, kanban_column_probe, sorted};
+use crate::probes::{KanbanColumnProbe, sorted};
 use crate::stub_data::{paged_task_id, window_bumped_id, window_flood_id, window_task_id};
 
 #[test]
@@ -470,17 +470,24 @@ async fn scenario_kanban_refetch_drops_an_overtaken_page(harness: Harness) {
     server.hold_responses(&stats_path);
     server.set_paged_row_drift(true);
 
-    let refetches = server.api_calls_containing(&tasks_path, "status=backlog");
-    announce_task_update(&server, &socket, &tasks_path, "status=backlog", TASK_ID);
+    // Only a backlog range read carries the sorted query together with a before-cursor bound, so
+    // the needle counts the refetch and nothing the column's other fetches send.
+    let range_refetch = "backlog&sort=priority&order=asc&before_cursor";
+    let refetches = server.api_calls_containing(&tasks_path, range_refetch);
+    announce_task_update(&server, &socket, &tasks_path, range_refetch, TASK_ID);
     server.wait_for_held_response(&stats_path);
-    settle_frame();
+    wait_for_api_calls_containing(&server, &tasks_path, range_refetch, refetches + 1);
     server.release_held_responses(page_two);
-    settle_frame();
 
     let expected: Vec<String> = (PAGED_COLUMN_DRIFT_ROWS..PAGED_COLUMN_ROWS)
         .map(paged_task_id)
         .collect();
-    let after_release = kanban_column_probe(&page, PAGED_COLUMN_LABEL).await;
+    let after_release = wait_for_kanban_column(&page, PAGED_COLUMN_LABEL, |probe| {
+        let mut distinct = sorted(&probe.cards);
+        distinct.dedup();
+        probe.present && distinct.len() == probe.cards.len() && probe.cards == expected
+    })
+    .await;
     let mut distinct = sorted(&after_release.cards);
     distinct.dedup();
     assert_eq!(
@@ -497,9 +504,11 @@ async fn scenario_kanban_refetch_drops_an_overtaken_page(harness: Harness) {
 
     // The dropped page still counts as a page the user asked for: its cursor is recorded, and the
     // refetch it triggers re-reads the range that cursor ends at.
-    wait_for_api_calls_containing(&server, &tasks_path, "status=backlog", refetches + 2);
-    settle_frame();
-    let settled = kanban_column_probe(&page, PAGED_COLUMN_LABEL).await;
+    wait_for_api_calls_containing(&server, &tasks_path, range_refetch, refetches + 2);
+    let settled = wait_for_kanban_column(&page, PAGED_COLUMN_LABEL, |probe| {
+        probe.present && probe.cards == expected
+    })
+    .await;
     assert_eq!(
         settled.cards, expected,
         "the refetch the drop triggers re-derives the column from the first row: {settled:?}"
