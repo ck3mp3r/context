@@ -68,6 +68,9 @@ features = [
     "ErrorEvent",
 ]
 
+[dev-dependencies.base64]
+version = "0.23.1"
+
 [dev-dependencies.tokio]
 version = "1.47.1"
 features = [

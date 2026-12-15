@@ -92,41 +92,31 @@ fn kanban_grid_template(expanded: &str) -> String {
 /// The rows one kanban column has loaded, and the writer that records the next page.
 ///
 /// The board owns this value and not the column: a WebSocket task event refetches the board's
-/// stats, which rebuilds the board and with it every column. Keeping the loaded count above the
+/// stats, which rebuilds the board and with it every column. Keeping the loaded cursor above the
 /// rebuild lets a fresh column re-read the rows the user had loaded instead of collapsing back to
 /// its first page.
 ///
-/// The loaded rows are described twice: the offset counts them, and the cursor names the last one.
-/// The column's fetch reads the offset today; the cursor is the anchor it reads once the fetch
-/// switches to cursor reads.
+/// The cursor names the last row the column loaded. A read anchored at it covers every row above
+/// that one, whatever number of task events inserted rows there between two reads.
 #[derive(Clone, Copy)]
 pub struct KanbanLoadedRows {
     cursor: Signal<Option<String>>,
     record_cursor: Callback<Option<String>>,
-    offset: Signal<usize>,
-    record_offset: Callback<usize>,
 }
 
 impl KanbanLoadedRows {
-    /// Bundle a column's loaded cursor and offset with the writers that record the next ones.
-    pub fn new(
-        cursor: Signal<Option<String>>,
-        record_cursor: Callback<Option<String>>,
-        offset: Signal<usize>,
-        record_offset: Callback<usize>,
-    ) -> Self {
+    /// Bundle a column's loaded cursor with the writer that records the next one.
+    pub fn new(cursor: Signal<Option<String>>, record_cursor: Callback<Option<String>>) -> Self {
         Self {
             cursor,
             record_cursor,
-            offset,
-            record_offset,
         }
     }
 
     /// The cursor of the last row this column loaded, or `None` while it holds no anchored range.
     ///
-    /// The read is untracked, like the offset read: a page load records a new cursor, and a tracked
-    /// read would re-run the column's fetch effect for a page it already holds.
+    /// The read is untracked: a page load records a new cursor, and a tracked read would re-run the
+    /// column's fetch effect for a page it already holds.
     fn cursor(&self) -> Option<String> {
         self.cursor.get_untracked()
     }
@@ -135,19 +125,29 @@ impl KanbanLoadedRows {
     fn record(&self, cursor: Option<String>) {
         self.record_cursor.run(cursor);
     }
+}
 
-    /// The offset of the last page this column loaded.
-    ///
-    /// The read is untracked: a page load records a new offset, and a tracked read would re-run the
-    /// column's fetch effect for a page it already holds.
-    fn offset(&self) -> usize {
-        self.offset.get_untracked()
+/// The rows a cursor refetch leaves the column holding: the rows the range read served, then the
+/// rows the column already held that the read did not serve.
+///
+/// A range read is anchored at the row the column loaded last, so a row whose key moved below that
+/// anchor, or whose row left the column, is not in it. Such a row stays only while the task itself
+/// still carries the column's status, which a read of that task alone answers.
+async fn reconcile_column(status: &str, held: &[Task], served: Vec<Task>) -> Vec<Task> {
+    let mut kept: Vec<Task> = Vec::new();
+    for row in held {
+        if served.iter().any(|task| task.id == row.id) {
+            continue;
+        }
+        if let Ok(task) = tasks::get(&row.id).await
+            && task.status == status
+        {
+            kept.push(task);
+        }
     }
-
-    /// Records the offset of the page a load-more just appended.
-    fn record_offset(&self, offset: usize) {
-        self.record_offset.run(offset);
-    }
+    let mut merged = served;
+    merged.extend(kept);
+    merged
 }
 
 #[component]
@@ -242,37 +242,60 @@ pub fn KanbanColumn(
         let _ = refetch_trigger.get(); // Track WebSocket refetch trigger
         let epoch = next_fetch_epoch();
         let list_id = list_id_signal.get_value();
-        // The re-read window carries the rows the column holds plus one page of margin. A task event
-        // that moves a row into the column pushes every loaded row down by one position, so a window
-        // as wide as the loaded rows alone would drop the last of them. The margin absorbs up to
-        // KANBAN_PAGE_SIZE positions of shift; more than one page of events coalesced between two
-        // runs of this effect still pushes a row past the edge. The first fetch stays one page, since
-        // it holds no rows yet.
-        let loaded_rows = match pages.offset() {
-            0 => KANBAN_PAGE_SIZE,
-            offset => offset + 2 * KANBAN_PAGE_SIZE,
-        };
+        // A column that holds a page beyond its first reads the range its cursor ends at: every row
+        // from the top of the list through the anchored row, whatever number of task events inserted
+        // rows above it in between. A column that holds only its first page reads that page.
+        let cursor = pages.cursor();
+        let held = tasks.get_untracked();
         spawn_local(async move {
-            let result = tasks::list_for_task_list(
-                &list_id,
-                Some(loaded_rows),
-                Some(0),
-                Some(status),
-                Some(sort_field),
-                Some(sort_order),
-                None,
-                None, // Fetch all tasks - filter orphaned subtasks in UI (lines 136-160)
-                None, // before_cursor - the column reads an offset window
-                None, // after_cursor
-            )
-            .await;
-            // A load-more that started after this fetch carries a later snapshot of the same column,
-            // and its page is the one the list should hold.
-            if fetch_epoch.get_untracked() == epoch
-                && let Ok(paginated) = result
-            {
-                set_list_total.set(paginated.total);
-                set_tasks.set(paginated.items);
+            let result = match &cursor {
+                Some(anchor) => {
+                    tasks::list_for_task_list(
+                        &list_id,
+                        None,
+                        None,
+                        Some(status),
+                        Some(sort_field),
+                        Some(sort_order),
+                        None,
+                        None,
+                        Some(anchor),
+                        None,
+                    )
+                    .await
+                }
+                None => {
+                    tasks::list_for_task_list(
+                        &list_id,
+                        Some(KANBAN_PAGE_SIZE),
+                        Some(0),
+                        Some(status),
+                        Some(sort_field),
+                        Some(sort_order),
+                        None,
+                        None, // Fetch all tasks - filter orphaned subtasks in UI (lines 136-160)
+                        None,
+                        None,
+                    )
+                    .await
+                }
+            };
+            if let Ok(paginated) = result {
+                let total = paginated.total;
+                let next_anchor = paginated.cursor;
+                let items = match cursor {
+                    Some(_) => reconcile_column(status, &held, paginated.items).await,
+                    None => paginated.items,
+                };
+                // A load-more that started after this fetch carries a later snapshot of the same
+                // column, and its page is the one the list should hold.
+                if fetch_epoch.get_untracked() == epoch {
+                    set_list_total.set(total);
+                    set_tasks.set(items);
+                    // The anchor the next page continues from: the last row this read served, which
+                    // is the row the column loaded last unless that row receded below it.
+                    pages.record(next_anchor);
+                }
             }
             set_loaded.set(true);
         });
@@ -282,38 +305,42 @@ pub fn KanbanColumn(
         set_loading.set(true);
         let epoch = next_fetch_epoch();
         let list_id = list_id_signal.get_value();
-        let new_offset = pages.offset() + KANBAN_PAGE_SIZE;
+        let cursor = pages.cursor();
 
         spawn_local(async move {
             let result = tasks::list_for_task_list(
                 &list_id,
                 Some(KANBAN_PAGE_SIZE),
-                Some(new_offset),
+                None,
                 Some(status),
                 Some(sort_field),
                 Some(sort_order),
                 None,
                 None, // Fetch all tasks - filter orphaned subtasks in UI (lines 136-160)
-                None, // before_cursor
-                None, // after_cursor - the load-more reads an offset window
+                None,
+                cursor.as_deref(),
             )
             .await;
             if let Ok(paginated) = result {
                 let applied = fetch_epoch.get_untracked() == epoch;
+                let total = paginated.total;
+                let items = paginated.items;
+                let cursor = paginated.cursor;
                 if applied {
-                    set_list_total.set(paginated.total);
-                    set_tasks.update(|t| t.extend(paginated.items));
+                    set_list_total.set(total);
+                    // A page read on an anchor can serve a row the column already holds: a task event
+                    // moved that row's key below the anchor, and the next page carries it again.
+                    set_tasks.update(|held| {
+                        for task in items {
+                            if !held.iter().any(|row| row.id == task.id) {
+                                held.push(task);
+                            }
+                        }
+                    });
                 }
-                // A page a later fetch overtook still counts as a page the user asked for: its
-                // offset is recorded, and the refetch that overtook it reads a window covering the
-                // recorded offset plus one page.
-                pages.record_offset(new_offset);
-                // A read that runs on an anchor hands back the anchor the next page continues from.
-                // This load-more reads an offset window, so it runs on no anchor and the loaded
-                // cursor stays empty.
-                if pages.cursor().is_some() {
-                    pages.record(paginated.cursor);
-                }
+                // A page a later fetch overtook still counts as a page the user asked for: the cursor
+                // it read is the one the next page continues from.
+                pages.record(cursor);
                 if !applied {
                     set_refetch_trigger.update(|n| *n = n.wrapping_add(1));
                 }
@@ -1445,13 +1472,9 @@ pub fn TaskListContent(task_list: Signal<TaskList>) -> impl IntoView {
     // At most one kanban column is expanded at a time
     let expanded_status = RwSignal::new(None::<&'static str>);
 
-    // The rows each kanban column has loaded, keyed by status. A WebSocket task event refetches
-    // the stats below, which rebuilds this board; the counts sit here, above the rebuild, so a
-    // rebuilt column keeps the pages the user loaded.
-    let loaded_rows = RwSignal::new(std::collections::HashMap::<&'static str, usize>::new());
-
-    // The anchor each kanban column's loaded range ends at, keyed by status, for the same reason:
-    // it outlives the rebuild that remounts the columns.
+    // The anchor each kanban column's loaded range ends at, keyed by status. A WebSocket task event
+    // refetches the stats below, which rebuilds this board; the anchor sits here, above the rebuild,
+    // so a rebuilt column re-reads the rows the user loaded instead of its first page alone.
     let loaded_cursors =
         RwSignal::new(std::collections::HashMap::<&'static str, Option<String>>::new());
 
@@ -1592,16 +1615,6 @@ pub fn TaskListContent(task_list: Signal<TaskList>) -> impl IntoView {
                                                 Callback::new(move |cursor: Option<String>| {
                                                     loaded_cursors.update(|cursors| {
                                                         cursors.insert(status, cursor);
-                                                    });
-                                                }),
-                                                Signal::derive(move || {
-                                                    loaded_rows.with(|rows| {
-                                                        rows.get(status).copied().unwrap_or_default()
-                                                    })
-                                                }),
-                                                Callback::new(move |offset: usize| {
-                                                    loaded_rows.update(|rows| {
-                                                        rows.insert(status, offset);
                                                     });
                                                 }),
                                             );
