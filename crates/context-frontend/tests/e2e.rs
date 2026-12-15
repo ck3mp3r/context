@@ -130,6 +130,19 @@ const PAGED_COLUMN_STATS: usize = PAGED_COLUMN_ROWS + 2;
 /// rows out of the column, so every row below them moves up by two.
 const PAGED_COLUMN_DRIFT_ROWS: usize = 2;
 
+/// The label of the kanban column whose list endpoint answers a long run of rows.
+const WINDOW_COLUMN_LABEL: &str = "Cancelled";
+
+/// The rows the window column's list query reports, and the count its stats record carries.
+const WINDOW_COLUMN_ROWS: usize = 72;
+
+/// The rows the window column holds once the user loads its second page.
+const WINDOW_COLUMN_LOADED_ROWS: usize = 2 * COLUMN_PAGE_SIZE;
+
+/// The bumped rows the window column's drift switch puts ahead of its own rows, so every row below
+/// them moves down by two.
+const WINDOW_COLUMN_BUMPED_ROWS: usize = 2;
+
 /// How long the harness waits for the served origin before failing.
 const READY_TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -4930,6 +4943,115 @@ async fn scenario_kanban_refetch_drops_an_overtaken_page(harness: Harness) {
 }
 
 #[test]
+fn kanban_refetch_keeps_a_shifted_row() {
+    run_scenario(
+        "kanban refetch keeps a shifted row",
+        scenario_kanban_refetch_keeps_a_shifted_row,
+    );
+}
+
+async fn scenario_kanban_refetch_keeps_a_shifted_row(harness: Harness) {
+    let Harness {
+        page,
+        server,
+        socket,
+        origin,
+        ..
+    } = harness;
+
+    // Setup: a fresh boot, then the fixture project tab and its task list child.
+    clear_session(&page).await;
+    page.goto(&origin, None)
+        .await
+        .expect("the SPA origin should load for the shifted row pins");
+    expect(page.locator("[data-page=\"projects\"]"))
+        .with_timeout(BOOT_TIMEOUT)
+        .to_be_visible()
+        .await
+        .expect("the Projects page should render before the shifted row pins");
+    page.locator(format!("[data-project-card=\"{PROJECT_ID}\"]"))
+        .first()
+        .click(None)
+        .await
+        .expect("the project card should open its tab");
+    wait_for_container(&page, "the project tab open", |probe| {
+        probe.wrappers == 1 && probe.active_view == "project"
+    })
+    .await;
+    page.locator("[data-tab-active=\"true\"] [data-panel=\"task-lists\"]")
+        .click(None)
+        .await
+        .expect("the Task Lists pill should be clickable");
+    let task_list_card = page.locator(format!(
+        "[data-tab-active=\"true\"] [data-task-list-card=\"{TASK_LIST_ID}\"]",
+    ));
+    expect(task_list_card.clone())
+        .with_timeout(UI_TIMEOUT)
+        .to_be_visible()
+        .await
+        .expect("the task lists panel should list the fixture task list");
+    task_list_card
+        .click(None)
+        .await
+        .expect("the task list card should open its child tab");
+    wait_for_container(&page, "the task list tab open", |probe| {
+        probe.wrappers == 2 && probe.active_view == "task-list"
+    })
+    .await;
+
+    // === A refetch that follows a shift keeps every row the user loaded ===
+    //
+    // The window column serves 72 rows, and the user scrolls for page two, so the column holds rows
+    // 0..50. The drift switch then puts two bumped rows at the top of that column: every row below
+    // them moves down by two, so the last two held rows sit past the edge of a window as wide as
+    // the rows the column holds. The refetch reads a page of room beyond the loaded rows, so those
+    // rows stay on screen without a further scroll.
+    let tasks_path = format!("task-lists/{TASK_LIST_ID}/tasks");
+    wait_for_kanban_column(&page, WINDOW_COLUMN_LABEL, |probe| {
+        probe.present && probe.cards.len() == COLUMN_PAGE_SIZE
+    })
+    .await;
+    scroll_kanban_column_to_bottom(&page, WINDOW_COLUMN_LABEL).await;
+    let loaded = wait_for_kanban_column(&page, WINDOW_COLUMN_LABEL, |probe| {
+        probe.present && probe.cards.len() == WINDOW_COLUMN_LOADED_ROWS
+    })
+    .await;
+    let loaded_rows: Vec<String> = (0..WINDOW_COLUMN_LOADED_ROWS).map(window_task_id).collect();
+    assert_eq!(
+        loaded.cards, loaded_rows,
+        "the column holds both pages it loaded, in the order the stub serves them: {loaded:?}"
+    );
+
+    server.set_window_row_drift(true);
+    announce_task_update(&server, &socket, &tasks_path, "status=cancelled", TASK_ID);
+
+    // The bumped row at the top is the refetched page, so the pin below reads a settled column.
+    let after_event = wait_for_kanban_column(&page, WINDOW_COLUMN_LABEL, |probe| {
+        probe.present
+            && probe
+                .cards
+                .first()
+                .is_some_and(|id| *id == window_bumped_id(0))
+    })
+    .await;
+    for id in &loaded_rows {
+        assert!(
+            after_event.cards.contains(id),
+            "the refetch keeps {id}, which the shift moved below the loaded row count: \
+             {after_event:?}"
+        );
+    }
+    let mut expected: Vec<String> = (0..WINDOW_COLUMN_BUMPED_ROWS)
+        .map(window_bumped_id)
+        .collect();
+    expected.extend((0..WINDOW_COLUMN_ROWS).map(window_task_id));
+    assert_eq!(
+        after_event.cards, expected,
+        "the column renders the response the refetch read in full: {after_event:?}"
+    );
+}
+
+#[test]
 fn update_pill() {
     run_scenario("update pill", scenario_update_pill);
 }
@@ -5898,25 +6020,38 @@ fn origin_answers(addr: &SocketAddr) -> bool {
     }
 }
 
-/// The row order the paged column serves, and the switch that moves it.
+/// The row orders the kanban stub serves over time, and the switches that move them.
 ///
-/// The switch stands for a task event between two fetches of one column: two rows leave the column,
-/// so every row below them moves up by two. A page whose body was built before the move then
-/// carries a row that a refetch reads after it.
+/// A switch stands for a task event between two fetches of one column. The paged column's moves two
+/// rows out of the column, so every row below them moves up by two: a page whose body was built
+/// before the move then carries a row that a refetch reads after it. The window column's puts two
+/// bumped rows at the top instead, so every row below them moves down by two, and the last rows a
+/// reader loaded fall past the edge of a window as wide as the loaded rows.
 #[derive(Default)]
 struct RowDrift {
     moved: AtomicBool,
+    bumped: AtomicBool,
 }
 
 impl RowDrift {
-    /// Moves the column's row order, or puts it back.
+    /// Moves the paged column's row order, or puts it back.
     fn set(&self, moved: bool) {
         self.moved.store(moved, Ordering::Relaxed);
     }
 
-    /// Whether the column serves its moved row order.
+    /// Whether the paged column serves its moved row order.
     fn moved(&self) -> bool {
         self.moved.load(Ordering::Relaxed)
+    }
+
+    /// Puts the window column's bumped rows at the top of its order, or takes them away.
+    fn set_bumped(&self, bumped: bool) {
+        self.bumped.store(bumped, Ordering::Relaxed);
+    }
+
+    /// Whether the window column serves its bumped row order.
+    fn bumped(&self) -> bool {
+        self.bumped.load(Ordering::Relaxed)
     }
 }
 
@@ -6112,6 +6247,11 @@ impl StaticServer {
     /// Moves the row order the paged column serves, or puts it back.
     fn set_paged_row_drift(&self, moved: bool) {
         self.drift.set(moved);
+    }
+
+    /// Puts the window column's bumped rows ahead of its own rows, or takes them away.
+    fn set_window_row_drift(&self, bumped: bool) {
+        self.drift.set_bumped(bumped);
     }
 
     /// Parks every response to a request whose target carries `needle`, until the harness releases
@@ -6797,9 +6937,9 @@ fn task_list_page(project_id: Option<&str>) -> String {
 fn task_stats_record(task_list_id: &str) -> String {
     let todo = 1;
     let review = 4;
-    let total = todo + review + PAGED_COLUMN_STATS;
+    let total = todo + review + PAGED_COLUMN_STATS + WINDOW_COLUMN_ROWS;
     format!(
-        "{{\"list_id\":\"{task_list_id}\",\"total\":{total},\"backlog\":{PAGED_COLUMN_STATS},\"todo\":{todo},\"in_progress\":0,\"review\":{review},\"done\":0,\"cancelled\":0}}"
+        "{{\"list_id\":\"{task_list_id}\",\"total\":{total},\"backlog\":{PAGED_COLUMN_STATS},\"todo\":{todo},\"in_progress\":0,\"review\":{review},\"done\":0,\"cancelled\":{WINDOW_COLUMN_ROWS}}}"
     )
 }
 
@@ -6821,8 +6961,9 @@ fn task_record() -> String {
 ///
 /// The review column holds one parent beside the orphaned subtasks of two other parents, so one
 /// column render pass carries rows of both kinds. The backlog column answers two pages, so its
-/// load-more has a second page to stop at. A request that names a parent asks for that task's
-/// subtasks, and no fixture row holds any, so it answers an empty page.
+/// load-more has a second page to stop at. The cancelled column answers a long run of rows, so a
+/// refetch of it has rows below the ones a reader loaded. A request that names a parent asks for
+/// that task's subtasks, and no fixture row holds any, so it answers an empty page.
 fn task_page(
     status: Option<&str>,
     parent_id: Option<&str>,
@@ -6836,6 +6977,7 @@ fn task_page(
     match status {
         Some("review") => review_column_page(),
         Some("backlog") => paged_column_page(offset, limit, drift),
+        Some("cancelled") => window_column_page(offset, limit, drift),
         _ => format!(
             "{{\"items\":[{}],\"total\":1,\"limit\":25,\"offset\":0}}",
             task_record()
@@ -6878,6 +7020,72 @@ fn paged_task_record(index: usize) -> String {
     let id = paged_task_id(index);
     format!(
         "{{\"id\":\"{id}\",\"list_id\":\"{TASK_LIST_ID}\",\"parent_id\":null,\"title\":\"E2E Paged Task {index}\",\"description\":null,\"status\":\"backlog\",\"priority\":3,\"tags\":[\"e2e\"],\"external_refs\":[],\"created_at\":\"2026-01-01 00:00:00\",\"updated_at\":\"2026-01-01 00:00:00\"}}"
+    )
+}
+
+/// The window column's page: the rows the request's `limit` covers from `offset`.
+///
+/// The column's list query reports `WINDOW_COLUMN_ROWS` rows. Once the drift switch is on, two
+/// bumped rows sit ahead of them and every own row moves down by two, so a window as wide as the
+/// rows a reader loaded leaves the last of them out.
+fn window_column_page(offset: usize, limit: usize, drift: &RowDrift) -> String {
+    let bumped = if drift.bumped() {
+        WINDOW_COLUMN_BUMPED_ROWS
+    } else {
+        0
+    };
+    let rows = WINDOW_COLUMN_ROWS + bumped;
+    let start = offset.min(rows);
+    let end = (start + limit).min(rows);
+    let items: Vec<String> = (start..end)
+        .map(|position| match position.checked_sub(bumped) {
+            Some(index) => window_task_record(index),
+            None => window_bumped_record(position),
+        })
+        .collect();
+    format!(
+        "{{\"items\":[{}],\"total\":{rows},\"limit\":{limit},\"offset\":{offset}}}",
+        items.join(",")
+    )
+}
+
+/// The id of one row of the window column, so a pin names the rows it expects without the order.
+fn window_task_id(index: usize) -> String {
+    format!("e2e011{index:02}")
+}
+
+/// The id of one bumped row the window column's drift puts at the top of its page.
+fn window_bumped_id(index: usize) -> String {
+    format!("e2e012{index:02}")
+}
+
+/// One own row of the window column, in the shape `Task` deserializes.
+///
+/// The column sorts by `updated_at` descending, so each row is one minute older than the row above
+/// it, and every bumped row is newer than all of them.
+fn window_task_record(index: usize) -> String {
+    let minutes = WINDOW_COLUMN_ROWS - index;
+    window_column_record(
+        &window_task_id(index),
+        &format!("E2E Window Task {index}"),
+        &format!("2026-01-01 {:02}:{:02}:00", minutes / 60, minutes % 60),
+    )
+}
+
+/// One bumped row the window column's drift puts ahead of its own rows.
+fn window_bumped_record(index: usize) -> String {
+    let minutes = WINDOW_COLUMN_BUMPED_ROWS - index;
+    window_column_record(
+        &window_bumped_id(index),
+        &format!("E2E Window Bumped {index}"),
+        &format!("2026-01-01 02:{minutes:02}:00"),
+    )
+}
+
+/// One task of the window column's page, in the shape `Task` deserializes.
+fn window_column_record(id: &str, title: &str, updated_at: &str) -> String {
+    format!(
+        "{{\"id\":\"{id}\",\"list_id\":\"{TASK_LIST_ID}\",\"parent_id\":null,\"title\":\"{title}\",\"description\":null,\"status\":\"cancelled\",\"priority\":3,\"tags\":[\"e2e\"],\"external_refs\":[],\"created_at\":\"2026-01-01 00:00:00\",\"updated_at\":\"{updated_at}\"}}"
     )
 }
 

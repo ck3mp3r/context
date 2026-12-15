@@ -213,7 +213,16 @@ pub fn KanbanColumn(
         let _ = refetch_trigger.get(); // Track WebSocket refetch trigger
         let epoch = next_fetch_epoch();
         let list_id = list_id_signal.get_value();
-        let loaded_rows = pages.offset() + KANBAN_PAGE_SIZE;
+        // The re-read window carries the rows the column holds plus one page of margin. A task event
+        // that moves a row into the column pushes every loaded row down by one position, so a window
+        // as wide as the loaded rows alone would drop the last of them. The margin absorbs up to
+        // KANBAN_PAGE_SIZE positions of shift; more than one page of events coalesced between two
+        // runs of this effect still pushes a row past the edge. The first fetch stays one page, since
+        // it holds no rows yet.
+        let loaded_rows = match pages.offset() {
+            0 => KANBAN_PAGE_SIZE,
+            offset => offset + 2 * KANBAN_PAGE_SIZE,
+        };
         spawn_local(async move {
             let result = tasks::list_for_task_list(
                 &list_id,
