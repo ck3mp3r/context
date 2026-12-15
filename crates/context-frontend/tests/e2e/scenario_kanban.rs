@@ -1,12 +1,14 @@
-//! The kanban scenarios: orphan groups, the column's own total, and the refetch pins.
+//! The kanban scenarios: orphan groups, inline subtasks, the column's own total, and the refetch
+//! pins.
 
 use playwright_rs::expect;
 
 use crate::fixture::{
-    BOOT_TIMEOUT, COLUMN_PAGE_SIZE, ORPHAN_A_FIRST_ID, ORPHAN_A_LAST_ID, ORPHAN_B_ID,
-    ORPHAN_PARENT_A_ID, ORPHAN_PARENT_B_ID, PAGED_COLUMN_DRIFT_ROWS, PAGED_COLUMN_LABEL,
-    PAGED_COLUMN_ROWS, PROJECT_ID, REVIEW_COLUMN_LABEL, REVIEW_PARENT_ID, TASK_ID, TASK_LIST_ID,
-    UI_TIMEOUT, WINDOW_COLUMN_BUMPED_ROWS, WINDOW_COLUMN_FLOODED_ROWS, WINDOW_COLUMN_LABEL,
+    BOOT_TIMEOUT, COLUMN_PAGE_SIZE, INLINE_COLUMN_LABEL, INLINE_FIRST_ID, INLINE_PARENT_ID,
+    INLINE_SECOND_ID, ORPHAN_A_FIRST_ID, ORPHAN_A_LAST_ID, ORPHAN_B_ID, ORPHAN_PARENT_A_ID,
+    ORPHAN_PARENT_B_ID, PAGED_COLUMN_DRIFT_ROWS, PAGED_COLUMN_LABEL, PAGED_COLUMN_ROWS, PROJECT_ID,
+    REVIEW_COLUMN_LABEL, REVIEW_PARENT_ID, TASK_ID, TASK_LIST_ID, UI_TIMEOUT,
+    WINDOW_COLUMN_BUMPED_ROWS, WINDOW_COLUMN_FLOODED_ROWS, WINDOW_COLUMN_LABEL,
     WINDOW_COLUMN_LOADED_ROWS,
 };
 use crate::harness::{Harness, run_scenario};
@@ -729,5 +731,96 @@ async fn scenario_kanban_refetch_keeps_rows_after_a_page_flood(harness: Harness)
         after_flood.cards, expected,
         "the refetch reads from the top of the order through the row its cursor anchors at: \
          {after_flood:?}"
+    );
+}
+
+#[test]
+fn kanban_inline_subtasks() {
+    run_scenario("kanban inline subtasks", scenario_kanban_inline_subtasks);
+}
+
+async fn scenario_kanban_inline_subtasks(harness: Harness) {
+    let Harness { page, origin, .. } = harness;
+
+    // Setup: a fresh boot, then the fixture project tab and its task list child.
+    clear_session(&page).await;
+    page.goto(&origin, None)
+        .await
+        .expect("the SPA origin should load for the inline subtask pins");
+    expect(page.locator("[data-page=\"projects\"]"))
+        .with_timeout(BOOT_TIMEOUT)
+        .to_be_visible()
+        .await
+        .expect("the Projects page should render before the inline subtask pins");
+    page.locator(format!("[data-project-card=\"{PROJECT_ID}\"]"))
+        .first()
+        .click(None)
+        .await
+        .expect("the project card should open its tab");
+    wait_for_container(&page, "the project tab open", |probe| {
+        probe.wrappers == 1 && probe.active_view == "project"
+    })
+    .await;
+    page.locator("[data-tab-active=\"true\"] [data-panel=\"task-lists\"]")
+        .click(None)
+        .await
+        .expect("the Task Lists pill should be clickable");
+    let task_list_card = page.locator(format!(
+        "[data-tab-active=\"true\"] [data-task-list-card=\"{TASK_LIST_ID}\"]",
+    ));
+    expect(task_list_card.clone())
+        .with_timeout(UI_TIMEOUT)
+        .to_be_visible()
+        .await
+        .expect("the task lists panel should list the fixture task list");
+    task_list_card
+        .click(None)
+        .await
+        .expect("the task list card should open its child tab");
+    wait_for_container(&page, "the task list tab open", |probe| {
+        probe.wrappers == 2 && probe.active_view == "task-list"
+    })
+    .await;
+
+    // === A subtask the column holds renders inline only ===
+    //
+    // The inline column's page holds one parent beside its two subtasks. The parent's card shows
+    // them through its own subtask list, so the column must not add a row for either of them: such
+    // a row renders the subtask a second time, outside the card that holds it.
+    let column = wait_for_kanban_column(&page, INLINE_COLUMN_LABEL, |probe| {
+        probe.present
+            && [INLINE_PARENT_ID, INLINE_FIRST_ID, INLINE_SECOND_ID]
+                .iter()
+                .all(|id| probe.cards.iter().any(|card| card == id))
+    })
+    .await;
+
+    assert_eq!(
+        column.top_level,
+        vec![INLINE_PARENT_ID.to_string()],
+        "the column renders one top-level card, for the parent its page holds: {column:?}"
+    );
+    assert_eq!(
+        sorted(&column.cards),
+        sorted([INLINE_PARENT_ID, INLINE_FIRST_ID, INLINE_SECOND_ID]),
+        "each subtask renders once, inside its parent's card: {column:?}"
+    );
+    assert!(
+        column.groups.is_empty(),
+        "a subtask whose parent the column holds is no orphan, so no group renders: {column:?}"
+    );
+
+    let position = |id: &str| {
+        column
+            .cards
+            .iter()
+            .position(|card| card == id)
+            .unwrap_or_else(|| panic!("the inline column renders {id}: {column:?}"))
+    };
+    assert!(
+        position(INLINE_PARENT_ID) < position(INLINE_FIRST_ID)
+            && position(INLINE_FIRST_ID) < position(INLINE_SECOND_ID),
+        "the subtasks render below their parent's card, in the order its list serves them: \
+         {column:?}"
     );
 }

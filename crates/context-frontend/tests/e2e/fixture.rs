@@ -80,6 +80,20 @@ pub(crate) const ORPHAN_A_LAST_ID: &str = "e2e00105";
 /// The orphaned subtask of `ORPHAN_PARENT_B_ID`, the only one its parent holds.
 pub(crate) const ORPHAN_B_ID: &str = "e2e00106";
 
+/// The label of the kanban column whose page holds one parent beside its own subtasks.
+pub(crate) const INLINE_COLUMN_LABEL: &str = "In Progress";
+
+/// The one parent the inline column's page carries: the card that holds the page's subtasks.
+pub(crate) const INLINE_PARENT_ID: &str = "e2e00201";
+
+/// The two subtasks of `INLINE_PARENT_ID`, which the inline column's page carries beside it.
+pub(crate) const INLINE_FIRST_ID: &str = "e2e00202";
+pub(crate) const INLINE_SECOND_ID: &str = "e2e00203";
+
+/// The rows the inline column's page carries: the parent, then the two subtasks that render inside
+/// its card. Its stats record counts the same rows.
+pub(crate) const INLINE_COLUMN_ROWS: usize = 3;
+
 /// The label of the kanban column whose list endpoint answers two pages.
 pub(crate) const PAGED_COLUMN_LABEL: &str = "Backlog";
 

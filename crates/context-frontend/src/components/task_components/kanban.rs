@@ -411,6 +411,8 @@ pub fn KanbanColumn(
 
 /// One row of a kanban column's display list: a parent the column holds, or the subtasks of one
 /// parent it does not.
+///
+/// A subtask whose parent the column holds is neither: it renders inside that parent's card.
 #[derive(Clone)]
 enum KanbanRow {
     Parent(Box<Task>),
@@ -438,10 +440,11 @@ impl KanbanRow {
 
 /// Groups a column's fetched tasks into display rows.
 ///
-/// A parent keeps its place in the page. A subtask whose parent the page holds renders inside that
-/// card, so it adds no row of its own. Every other subtask is orphaned, and the orphaned subtasks
-/// of one parent collapse into one row per parent, placed where the parent's first subtask sits.
-/// The grouping is derived from the page alone, so a reordered page derives new groups.
+/// A task that names no parent is a parent row of its own, and keeps its place in the page. A task
+/// that names a parent renders inside that parent's card whenever the page holds the parent, so it
+/// adds no row of its own. Every other task is orphaned: the orphaned tasks of one parent collapse
+/// into one row per parent, placed where the parent's first subtask sits. The grouping is derived
+/// from the page alone, so a reordered page derives new groups.
 fn kanban_rows(tasks: Vec<Task>) -> Vec<KanbanRow> {
     let parent_ids: std::collections::HashSet<String> = tasks
         .iter()
@@ -452,14 +455,13 @@ fn kanban_rows(tasks: Vec<Task>) -> Vec<KanbanRow> {
     let mut rows: Vec<KanbanRow> = Vec::new();
     let mut group_rows: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
     for task in tasks {
-        let orphaned_parent = task
-            .parent_id
-            .clone()
-            .filter(|parent_id| !parent_ids.contains(parent_id));
-        let Some(parent_id) = orphaned_parent else {
+        let Some(parent_id) = task.parent_id.clone() else {
             rows.push(KanbanRow::Parent(Box::new(task)));
             continue;
         };
+        if parent_ids.contains(&parent_id) {
+            continue;
+        }
 
         match group_rows.entry(parent_id.clone()) {
             std::collections::hash_map::Entry::Occupied(entry) => {

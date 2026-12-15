@@ -52,16 +52,26 @@ pub(crate) const ROUTES_PROBE: &str = r#"() => {
 /// The column is found by the label its heading prints, so the probe works on a board whose
 /// columns carry no marker of their own. `cards` walks the column in document order, which is the
 /// order the reader sees; each group reports the parent it names and the subtasks it holds.
+/// `top_level` names the cards a column row leads with, so a subtask rendered inside its parent's
+/// card is absent from it: such a row leads with the parent, and an orphan group's row leads with
+/// no card of its own.
 pub(crate) const KANBAN_COLUMN_PROBE: &str = r#"(label) => {
     const board = document.querySelector('[data-tab-active="true"] .kanban-board-grid');
-    if (!board) return { present: false, cards: [], groups: [] };
+    if (!board) return { present: false, cards: [], top_level: [], groups: [] };
     const column = Array.from(board.children).find((child) => {
         const heading = child.querySelector('h3 span');
         return heading !== null && (heading.textContent || '').trim() === label;
     });
-    if (!column) return { present: false, cards: [], groups: [] };
-    const cards = Array.from(column.querySelectorAll('[data-task-card]'))
-        .map((card) => card.getAttribute('data-task-card') || '');
+    if (!column) return { present: false, cards: [], top_level: [], groups: [] };
+    const area = column.querySelector('.overflow-y-auto');
+    const nodes = Array.from(column.querySelectorAll('[data-task-card]'));
+    const id_of = (card) => card.getAttribute('data-task-card') || '';
+    const cards = nodes.map(id_of);
+    const top_level = nodes.filter((card) => {
+        let row = card;
+        while (row.parentElement && row.parentElement !== area) row = row.parentElement;
+        return !row.hasAttribute('data-orphan-group') && row.querySelector('[data-task-card]') === card;
+    }).map(id_of);
     const groups = Array.from(column.querySelectorAll('[data-orphan-group]')).map((group) => {
         const mini = group.querySelector('[data-mini-parent]');
         const subtaskCards = Array.from(group.querySelectorAll('[data-task-card]'));
@@ -70,10 +80,10 @@ pub(crate) const KANBAN_COLUMN_PROBE: &str = r#"(label) => {
             mini: mini ? mini.getAttribute('data-mini-parent') || '' : '',
             above: mini !== null && subtaskCards.length > 0
                 && (mini.compareDocumentPosition(subtaskCards[0]) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
-            cards: subtaskCards.map((card) => card.getAttribute('data-task-card') || ''),
+            cards: subtaskCards.map(id_of),
         };
     });
-    return { present: true, cards: cards, groups: groups };
+    return { present: true, cards: cards, top_level: top_level, groups: groups };
 }"#;
 
 /// Pulls one kanban column to the bottom of its scroll area and fires the load-more event.
@@ -101,6 +111,7 @@ pub(crate) const KANBAN_COLUMN_SCROLL: &str = r#"(label) => {
 pub(crate) struct KanbanColumnProbe {
     pub(crate) present: bool,
     pub(crate) cards: Vec<String>,
+    pub(crate) top_level: Vec<String>,
     pub(crate) groups: Vec<OrphanGroupProbe>,
 }
 

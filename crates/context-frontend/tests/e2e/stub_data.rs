@@ -7,14 +7,15 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde::Deserialize;
 
 use crate::fixture::{
-    API_PREFIX, COLUMN_PAGE_SIZE, LINKED_REPO_ID, LINKED_REPO_REMOTE, NOTE_ID,
-    NOTE_PARENT_PROJECT_ID, NOTE_PARENT_PROJECT_TITLE, NOTE_TITLE, ORPHAN_A_FIRST_ID,
-    ORPHAN_A_LAST_ID, ORPHAN_B_ID, ORPHAN_PARENT_A_ID, ORPHAN_PARENT_B_ID, PAGED_COLUMN_DRIFT_ROWS,
-    PAGED_COLUMN_PRIORITY, PAGED_COLUMN_ROWS, PAGED_COLUMN_STATS, PARENTLESS_NOTE_ID,
-    PARENTLESS_NOTE_TITLE, PROJECT_ID, PROJECT_TITLE, REPO_ID, REPO_REMOTE, REVIEW_PARENT_ID,
-    SECOND_PROJECT_ID, SECOND_PROJECT_TITLE, SECOND_TASK_LIST_ID, SECOND_TASK_LIST_TITLE, SKILL_ID,
-    SUBNOTE_ID, SUBNOTE_TITLE, TASK_ID, TASK_LIST_ID, TASK_LIST_TITLE, WINDOW_COLUMN_BUMPED_ROWS,
-    WINDOW_COLUMN_FLOODED_ROWS, WINDOW_COLUMN_ROWS,
+    API_PREFIX, COLUMN_PAGE_SIZE, INLINE_COLUMN_ROWS, INLINE_FIRST_ID, INLINE_PARENT_ID,
+    INLINE_SECOND_ID, LINKED_REPO_ID, LINKED_REPO_REMOTE, NOTE_ID, NOTE_PARENT_PROJECT_ID,
+    NOTE_PARENT_PROJECT_TITLE, NOTE_TITLE, ORPHAN_A_FIRST_ID, ORPHAN_A_LAST_ID, ORPHAN_B_ID,
+    ORPHAN_PARENT_A_ID, ORPHAN_PARENT_B_ID, PAGED_COLUMN_DRIFT_ROWS, PAGED_COLUMN_PRIORITY,
+    PAGED_COLUMN_ROWS, PAGED_COLUMN_STATS, PARENTLESS_NOTE_ID, PARENTLESS_NOTE_TITLE, PROJECT_ID,
+    PROJECT_TITLE, REPO_ID, REPO_REMOTE, REVIEW_PARENT_ID, SECOND_PROJECT_ID, SECOND_PROJECT_TITLE,
+    SECOND_TASK_LIST_ID, SECOND_TASK_LIST_TITLE, SKILL_ID, SUBNOTE_ID, SUBNOTE_TITLE, TASK_ID,
+    TASK_LIST_ID, TASK_LIST_TITLE, WINDOW_COLUMN_BUMPED_ROWS, WINDOW_COLUMN_FLOODED_ROWS,
+    WINDOW_COLUMN_ROWS,
 };
 use crate::static_server::{Response, RowDrift, Stubs, static_response};
 
@@ -195,10 +196,11 @@ pub(crate) fn task_list_page(project_id: Option<&str>) -> String {
 
 pub(crate) fn task_stats_record(task_list_id: &str) -> String {
     let todo = 1;
+    let in_progress = INLINE_COLUMN_ROWS;
     let review = 4;
-    let total = todo + review + PAGED_COLUMN_STATS + WINDOW_COLUMN_ROWS;
+    let total = todo + in_progress + review + PAGED_COLUMN_STATS + WINDOW_COLUMN_ROWS;
     format!(
-        "{{\"list_id\":\"{task_list_id}\",\"total\":{total},\"backlog\":{PAGED_COLUMN_STATS},\"todo\":{todo},\"in_progress\":0,\"review\":{review},\"done\":0,\"cancelled\":{WINDOW_COLUMN_ROWS}}}"
+        "{{\"list_id\":\"{task_list_id}\",\"total\":{total},\"backlog\":{PAGED_COLUMN_STATS},\"todo\":{todo},\"in_progress\":{in_progress},\"review\":{review},\"done\":0,\"cancelled\":{WINDOW_COLUMN_ROWS}}}"
     )
 }
 
@@ -219,10 +221,11 @@ pub(crate) fn task_record() -> String {
 /// The page of the fixture task list, in the shape `Paginated<Task>` deserializes.
 ///
 /// The review column holds one parent beside the orphaned subtasks of two other parents, so one
-/// column render pass carries rows of both kinds. The backlog column answers two pages, so its
-/// load-more has a second page to stop at. The cancelled column answers a long run of rows, so a
-/// refetch of it has rows below the ones a reader loaded. A request that names a parent asks for
-/// that task's subtasks, and no fixture row holds any, so it answers an empty page.
+/// column render pass carries rows of both kinds. The inline column holds one parent beside its own
+/// subtasks, so that parent's card holds rows the column also serves. The backlog column answers two
+/// pages, so its load-more has a second page to stop at. The cancelled column answers a long run of
+/// rows, so a refetch of it has rows below the ones a reader loaded. A request that names a parent
+/// asks for that task's subtasks, which only the inline column's parent holds.
 pub(crate) fn task_page(
     status: Option<&str>,
     parent_id: Option<&str>,
@@ -232,11 +235,12 @@ pub(crate) fn task_page(
     after_cursor: Option<&str>,
     drift: &RowDrift,
 ) -> String {
-    if parent_id.is_some() {
-        return empty_page();
+    if let Some(parent_id) = parent_id {
+        return subtask_page(parent_id, status);
     }
     match status {
         Some("review") => review_column_page(),
+        Some("in_progress") => inline_column_page(),
         Some("backlog") => served_page(
             &paged_column_rows(drift),
             offset,
@@ -560,6 +564,80 @@ pub(crate) fn review_task_record(
     };
     format!(
         "{{\"id\":\"{id}\",\"list_id\":\"{TASK_LIST_ID}\",\"parent_id\":{parent},\"title\":\"{title}\",\"description\":null,\"status\":\"review\",\"priority\":3,\"tags\":[\"e2e\"],\"external_refs\":[],\"created_at\":\"2026-01-01 00:00:00\",\"updated_at\":\"{updated_at}\"}}"
+    )
+}
+
+/// The inline column's page: one parent beside the subtasks that render inside its card.
+pub(crate) fn inline_column_page() -> String {
+    let items = [
+        inline_task_record(
+            INLINE_PARENT_ID,
+            None,
+            "E2E Inline Parent",
+            "2026-01-01 00:08:00",
+        ),
+        inline_task_record(
+            INLINE_FIRST_ID,
+            Some(INLINE_PARENT_ID),
+            "E2E Inline First",
+            "2026-01-01 00:07:00",
+        ),
+        inline_task_record(
+            INLINE_SECOND_ID,
+            Some(INLINE_PARENT_ID),
+            "E2E Inline Second",
+            "2026-01-01 00:06:00",
+        ),
+    ];
+    format!(
+        "{{\"items\":[{}],\"total\":{INLINE_COLUMN_ROWS},\"limit\":25,\"offset\":0}}",
+        items.join(",")
+    )
+}
+
+/// The page one parent's own query answers: the subtasks of the inline column's parent, and no row
+/// for any other parent.
+pub(crate) fn subtask_page(parent_id: &str, status: Option<&str>) -> String {
+    if parent_id != INLINE_PARENT_ID {
+        return empty_page();
+    }
+    if status.is_some_and(|asked| asked != "in_progress") {
+        return empty_page();
+    }
+    let items = [
+        inline_task_record(
+            INLINE_FIRST_ID,
+            Some(INLINE_PARENT_ID),
+            "E2E Inline First",
+            "2026-01-01 00:07:00",
+        ),
+        inline_task_record(
+            INLINE_SECOND_ID,
+            Some(INLINE_PARENT_ID),
+            "E2E Inline Second",
+            "2026-01-01 00:06:00",
+        ),
+    ];
+    format!(
+        "{{\"items\":[{}],\"total\":{},\"limit\":25,\"offset\":0}}",
+        items.join(","),
+        items.len()
+    )
+}
+
+/// One task record of the inline column, in the shape `Task` deserializes.
+pub(crate) fn inline_task_record(
+    id: &str,
+    parent_id: Option<&str>,
+    title: &str,
+    updated_at: &str,
+) -> String {
+    let parent = match parent_id {
+        Some(parent_id) => format!("\"{parent_id}\""),
+        None => "null".to_string(),
+    };
+    format!(
+        "{{\"id\":\"{id}\",\"list_id\":\"{TASK_LIST_ID}\",\"parent_id\":{parent},\"title\":\"{title}\",\"description\":null,\"status\":\"in_progress\",\"priority\":3,\"tags\":[\"e2e\"],\"external_refs\":[],\"created_at\":\"2026-01-01 00:00:00\",\"updated_at\":\"{updated_at}\"}}"
     )
 }
 
