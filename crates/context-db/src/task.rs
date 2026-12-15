@@ -124,12 +124,20 @@ impl CursorRead {
         let id = CursorBind::Text(self.anchor.id.clone());
         match (&self.anchor.key, self.direction) {
             (CursorKey::Timestamp(key), CursorDirection::After) => (
-                format!("({sort_key}, task.id) < (?, ?)"),
-                vec![CursorBind::Text(key.clone()), id],
+                format!("({0} < ? OR ({0} = ? AND task.id > ?))", sort_key),
+                vec![
+                    CursorBind::Text(key.clone()),
+                    CursorBind::Text(key.clone()),
+                    id,
+                ],
             ),
             (CursorKey::Timestamp(key), CursorDirection::Before) => (
-                format!("({sort_key}, task.id) >= (?, ?)"),
-                vec![CursorBind::Text(key.clone()), id],
+                format!("({0} > ? OR ({0} = ? AND task.id <= ?))", sort_key),
+                vec![
+                    CursorBind::Text(key.clone()),
+                    CursorBind::Text(key.clone()),
+                    id,
+                ],
             ),
             (CursorKey::Priority(Some(key)), CursorDirection::After) => (
                 format!("({0} > ? OR ({0} = ? AND task.id > ?))", sort_key),

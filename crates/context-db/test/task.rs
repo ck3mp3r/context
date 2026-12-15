@@ -1429,6 +1429,76 @@ async fn cursor_before_activity_returns_rows_through_anchor() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn cursor_activity_ties_follow_the_id_tiebreaker() {
+    let db = setup_db().await;
+    let list_id = "curltie1";
+    setup_cursor_list(&db, list_id).await;
+
+    let tasks = db.tasks();
+    for (id, timestamp) in [
+        ("tie00001", "2026-01-01 10:00:00"),
+        ("tie00002", "2026-01-01 12:00:00"),
+        ("tie00003", "2026-01-01 12:00:00"),
+        ("tie00004", "2026-01-01 11:00:00"),
+    ] {
+        let mut task = make_task(id, list_id, "Tied task");
+        task.updated_at = Some(timestamp.to_string());
+        tasks
+            .create(&task)
+            .await
+            .expect("Create task should succeed");
+    }
+
+    // Order is updated_at DESC, then id ASC: tie00002, tie00003, tie00004, tie00001.
+    let mut query = cursor_query(list_id, "updated_at", SortOrder::Desc);
+    query.page.limit = Some(1);
+
+    let first = tasks
+        .list(Some(&query))
+        .await
+        .expect("First page should succeed");
+    assert_eq!(
+        task_ids(&first.items),
+        vec!["tie00002"],
+        "The smaller id wins the timestamp tie"
+    );
+    let smaller_tie = first.cursor.expect("A cursor read returns a cursor");
+
+    query.after_cursor = Some(smaller_tie);
+    query.page.limit = Some(10);
+    let after = tasks
+        .list(Some(&query))
+        .await
+        .expect("After-cursor page should succeed");
+    assert_eq!(
+        task_ids(&after.items),
+        vec!["tie00003", "tie00004", "tie00001"],
+        "The larger id of the anchor's timestamp comes after the anchor"
+    );
+
+    let mut query = cursor_query(list_id, "updated_at", SortOrder::Desc);
+    query.page.limit = Some(2);
+    let two = tasks
+        .list(Some(&query))
+        .await
+        .expect("Two-row page should succeed");
+    assert_eq!(task_ids(&two.items), vec!["tie00002", "tie00003"]);
+    let larger_tie = two.cursor.expect("A cursor read returns a cursor");
+
+    query.page.limit = Some(1);
+    query.before_cursor = Some(larger_tie);
+    let range = tasks
+        .list(Some(&query))
+        .await
+        .expect("Range read should succeed");
+    assert_eq!(
+        task_ids(&range.items),
+        vec!["tie00002", "tie00003"],
+        "The smaller id of the anchor's timestamp stays inside the range"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn cursor_priority_after_skips_rows_at_or_before_anchor() {
     let db = setup_db().await;
     let list_id = "curlpr01";
