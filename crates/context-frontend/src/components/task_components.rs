@@ -245,6 +245,27 @@ pub fn KanbanColumn(
         }
     };
 
+    // A card opens the task it names; an orphaned subtask opens its parent with the subtask
+    // expanded, because the parent is the task the surface can show in full.
+    let open_task = Callback::new(move |task: Task| {
+        set_selected_task_id.set(task.id.clone());
+        set_initial_open_subtask.set(None);
+        dialog_open.set(true);
+    });
+    let open_subtask = Callback::new(move |clicked: Task| {
+        match clicked.parent_id.clone() {
+            Some(parent_id) => {
+                set_selected_task_id.set(parent_id);
+                set_initial_open_subtask.set(Some(clicked.id.clone()));
+            }
+            None => {
+                set_selected_task_id.set(clicked.id.clone());
+                set_initial_open_subtask.set(None);
+            }
+        }
+        dialog_open.set(true);
+    });
+
     view! {
         <div class=column_class>
             <h3 class="font-semibold text-ctp-text mb-4 flex justify-between items-center gap-2 flex-shrink-0">
@@ -269,98 +290,33 @@ pub fn KanbanColumn(
                 class="space-y-2 overflow-y-auto flex-1 min-h-0"
             >
                 {move || {
-                    let all_tasks = tasks.get();
-
-                    // Build set of parent IDs that exist in this column
-                    let parent_ids: std::collections::HashSet<String> = all_tasks
-                        .iter()
-                        .filter(|t| t.parent_id.is_none())
-                        .map(|p| p.id.clone())
-                        .collect();
-
-                    // Filter to parent tasks + orphaned subtasks
-                    let display_tasks: Vec<_> = all_tasks
-                        .into_iter()
-                        .filter(|t| {
-                            // Include if: parent task OR orphaned subtask
-                            t.parent_id.is_none() || {
-                                // Orphaned = has parent_id but parent not in this column
-                                t.parent_id.as_ref().is_some_and(|pid| !parent_ids.contains(pid))
-                            }
-                        })
-                        .collect();
-
-                    // Track last parent_id to avoid duplicate mini parent cards
-                    let last_parent_id = StoredValue::new(None::<String>);
+                    let rows = kanban_rows(tasks.get());
 
                     view! {
                         <For
-                            each=move || display_tasks.clone()
-                            key=|task| task.id.clone()
-                            children=move |task| {
-                                let is_orphaned = task.parent_id.is_some();
-                                let task_parent_id = task.parent_id.clone();
-                                let (parent_task, set_parent_task) = signal(None::<Task>);
-
-                                // Fetch parent task if this is orphaned and we haven't shown this parent yet
-                                if is_orphaned && let Some(parent_id) = &task_parent_id {
-                                    let current_last = last_parent_id.get_value();
-                                    let is_new_parent = current_last.as_ref() != Some(parent_id);
-
-                                    if is_new_parent {
-                                        last_parent_id.set_value(Some(parent_id.clone()));
-                                        let parent_id = parent_id.clone();
-
-                                        spawn_local(async move {
-                                            if let Ok(parent) = tasks::get(&parent_id).await {
-                                                set_parent_task.set(Some(parent));
-                                            }
-                                        });
-                                    }
+                            each=move || rows.clone()
+                            key=|row| row.key()
+                            children=move |row| match row {
+                                KanbanRow::Parent(task) => view! {
+                                    <KanbanTaskCard
+                                        task=*task
+                                        on_click=open_task
+                                        on_subtask_click=open_subtask
+                                    />
                                 }
-
-                                view! {
-                                    <div>
-                                        {move || {
-                                            parent_task.get().map(|parent| {
-                                                view! {
-                                                    <MiniParentCard
-                                                        parent_task=parent.clone()
-                                                        on_click=Callback::new(move |t: Task| {
-                                                            set_selected_task_id.set(t.id.clone());
-                                                            set_initial_open_subtask.set(None);
-                                                            dialog_open.set(true);
-                                                        })
-                                                    />
-                                                }
-                                            })
-                                        }}
-                                        <div class={if is_orphaned { "ml-3 border-l-2 border-ctp-surface1 pl-2" } else { "" }}>
-                                            <TaskCard
-                                                task=task.clone()
-                                                show_subtasks_inline=true
-                                                on_click=Callback::new(move |t: Task| {
-                                                    set_selected_task_id.set(t.id.clone());
-                                                    set_initial_open_subtask.set(None);
-                                                    dialog_open.set(true);
-                                                })
-                                                on_subtask_click=Callback::new(move |clicked_subtask: Task| {
-                                                    if let Some(parent_id) = clicked_subtask.parent_id.clone() {
-                                                        let clicked_id = clicked_subtask.id.clone();
-                                                        set_selected_task_id.set(parent_id);
-                                                        set_initial_open_subtask.set(Some(clicked_id));
-                                                        dialog_open.set(true);
-                                                    } else {
-                                                        // Fallback: show subtask directly
-                                                        set_selected_task_id.set(clicked_subtask.id.clone());
-                                                        set_initial_open_subtask.set(None);
-                                                        dialog_open.set(true);
-                                                    }
-                                                })
-                                            />
-                                        </div>
-                                    </div>
+                                    .into_any(),
+                                KanbanRow::OrphanGroup {
+                                    parent_id,
+                                    subtasks,
+                                } => view! {
+                                    <OrphanSubtaskGroup
+                                        parent_id=parent_id
+                                        subtasks=subtasks
+                                        on_click=open_task
+                                        on_subtask_click=open_subtask
+                                    />
                                 }
+                                    .into_any(),
                             }
                         />
                     }
@@ -383,6 +339,154 @@ pub fn KanbanColumn(
                 open=dialog_open
                 initial_open_subtask_id=initial_open_subtask.into()
             />
+        </div>
+    }
+}
+
+/// One row of a kanban column's display list: a parent the column holds, or the subtasks of one
+/// parent it does not.
+#[derive(Clone)]
+enum KanbanRow {
+    Parent(Box<Task>),
+    OrphanGroup {
+        parent_id: String,
+        subtasks: Vec<Task>,
+    },
+}
+
+impl KanbanRow {
+    /// The `For` key: a group keeps one view only while its parent and its subtasks stay the same.
+    fn key(&self) -> String {
+        match self {
+            Self::Parent(task) => format!("task:{}", task.id),
+            Self::OrphanGroup {
+                parent_id,
+                subtasks,
+            } => {
+                let ids: Vec<&str> = subtasks.iter().map(|task| task.id.as_str()).collect();
+                format!("group:{parent_id}:{}", ids.join(","))
+            }
+        }
+    }
+}
+
+/// Groups a column's fetched tasks into display rows.
+///
+/// A parent keeps its place in the page. A subtask whose parent the page holds renders inside that
+/// card, so it adds no row of its own. Every other subtask is orphaned, and the orphaned subtasks
+/// of one parent collapse into one row per parent, placed where the parent's first subtask sits.
+/// The grouping is derived from the page alone, so a reordered page derives new groups.
+fn kanban_rows(tasks: Vec<Task>) -> Vec<KanbanRow> {
+    let parent_ids: std::collections::HashSet<String> = tasks
+        .iter()
+        .filter(|task| task.parent_id.is_none())
+        .map(|task| task.id.clone())
+        .collect();
+
+    let mut rows: Vec<KanbanRow> = Vec::new();
+    let mut group_rows: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    for task in tasks {
+        let orphaned_parent = task
+            .parent_id
+            .clone()
+            .filter(|parent_id| !parent_ids.contains(parent_id));
+        let Some(parent_id) = orphaned_parent else {
+            rows.push(KanbanRow::Parent(Box::new(task)));
+            continue;
+        };
+
+        match group_rows.entry(parent_id.clone()) {
+            std::collections::hash_map::Entry::Occupied(entry) => {
+                if let Some(KanbanRow::OrphanGroup { subtasks, .. }) = rows.get_mut(*entry.get()) {
+                    subtasks.push(task);
+                }
+            }
+            std::collections::hash_map::Entry::Vacant(entry) => {
+                entry.insert(rows.len());
+                rows.push(KanbanRow::OrphanGroup {
+                    parent_id,
+                    subtasks: vec![task],
+                });
+            }
+        }
+    }
+    rows
+}
+
+/// One card of a kanban column, inset when the card is an orphaned subtask.
+#[component]
+fn KanbanTaskCard(
+    task: Task,
+    #[prop(optional, default = false)] orphaned: bool,
+    on_click: Callback<Task>,
+    on_subtask_click: Callback<Task>,
+) -> impl IntoView {
+    let class = if orphaned {
+        "ml-3 border-l-2 border-ctp-surface1 pl-2"
+    } else {
+        ""
+    };
+
+    view! {
+        <div class=class>
+            <TaskCard
+                task=task
+                show_subtasks_inline=true
+                on_click=on_click
+                on_subtask_click=on_subtask_click
+            />
+        </div>
+    }
+}
+
+/// One orphaned subtask group: the parent's mini card above every subtask that names it.
+///
+/// The group reads its parent from its own request, so a failed request leaves the subtasks
+/// rendered and shows no mini card rather than an error.
+#[component]
+fn OrphanSubtaskGroup(
+    parent_id: String,
+    subtasks: Vec<Task>,
+    on_click: Callback<Task>,
+    on_subtask_click: Callback<Task>,
+) -> impl IntoView {
+    let (parent_task, set_parent_task) = signal(None::<Task>);
+
+    let fetch_id = parent_id.clone();
+    Effect::new(move |_| {
+        let fetch_id = fetch_id.clone();
+        spawn_local(async move {
+            if let Ok(parent) = tasks::get(&fetch_id).await {
+                set_parent_task.set(Some(parent));
+            }
+        });
+    });
+
+    view! {
+        <div data-orphan-group=parent_id>
+            {move || {
+                parent_task.get().map(|parent| {
+                    let mini_parent_id = parent.id.clone();
+                    view! {
+                        <div data-mini-parent=mini_parent_id>
+                            <MiniParentCard parent_task=parent on_click=on_click />
+                        </div>
+                    }
+                })
+            }}
+            {subtasks
+                .into_iter()
+                .map(|task| {
+                    view! {
+                        <KanbanTaskCard
+                            task=task
+                            orphaned=true
+                            on_click=on_click
+                            on_subtask_click=on_subtask_click
+                        />
+                    }
+                })
+                .collect::<Vec<_>>()}
         </div>
     }
 }

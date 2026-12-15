@@ -92,6 +92,27 @@ const TASK_ID: &str = "e2e00006";
 /// The skill the stubbed API serves, so a skill card exists to open the skill detail surface.
 const SKILL_ID: &str = "e2e00005";
 
+/// The label of the kanban column whose page mixes a parent with orphaned subtasks.
+const REVIEW_COLUMN_LABEL: &str = "Review";
+
+/// The one parent the review column's own page carries, so a column render pass holds a parent
+/// card beside the orphaned subtask groups.
+const REVIEW_PARENT_ID: &str = "e2e00101";
+
+/// The parent of two orphaned subtasks that the page places apart, so a render pass that follows
+/// the page order would show this parent as two groups.
+const ORPHAN_PARENT_A_ID: &str = "e2e00102";
+
+/// The parent of the orphaned subtask the page places between the other parent's two.
+const ORPHAN_PARENT_B_ID: &str = "e2e00103";
+
+/// The two orphaned subtasks of `ORPHAN_PARENT_A_ID`, with `ORPHAN_PARENT_B_ID`'s between them.
+const ORPHAN_A_FIRST_ID: &str = "e2e00104";
+const ORPHAN_A_LAST_ID: &str = "e2e00105";
+
+/// The orphaned subtask of `ORPHAN_PARENT_B_ID`, the only one its parent holds.
+const ORPHAN_B_ID: &str = "e2e00106";
+
 /// How long the harness waits for the served origin before failing.
 const READY_TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -168,6 +189,52 @@ const ROUTES_PROBE: &str = r#"() => {
         text: area ? (area.textContent || '').trim() : '',
     };
 }"#;
+
+/// Reads one kanban column: the order of its cards, and the group each orphaned subtask sits in.
+///
+/// The column is found by the label its heading prints, so the probe works on a board whose
+/// columns carry no marker of their own. `cards` walks the column in document order, which is the
+/// order the reader sees; each group reports the parent it names and the subtasks it holds.
+const KANBAN_COLUMN_PROBE: &str = r#"(label) => {
+    const board = document.querySelector('[data-tab-active="true"] .kanban-board-grid');
+    if (!board) return { present: false, cards: [], groups: [] };
+    const column = Array.from(board.children).find((child) => {
+        const heading = child.querySelector('h3 span');
+        return heading !== null && (heading.textContent || '').trim() === label;
+    });
+    if (!column) return { present: false, cards: [], groups: [] };
+    const cards = Array.from(column.querySelectorAll('[data-task-card]'))
+        .map((card) => card.getAttribute('data-task-card') || '');
+    const groups = Array.from(column.querySelectorAll('[data-orphan-group]')).map((group) => {
+        const mini = group.querySelector('[data-mini-parent]');
+        const subtaskCards = Array.from(group.querySelectorAll('[data-task-card]'));
+        return {
+            parent: group.getAttribute('data-orphan-group') || '',
+            mini: mini ? mini.getAttribute('data-mini-parent') || '' : '',
+            above: mini !== null && subtaskCards.length > 0
+                && (mini.compareDocumentPosition(subtaskCards[0]) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+            cards: subtaskCards.map((card) => card.getAttribute('data-task-card') || ''),
+        };
+    });
+    return { present: true, cards: cards, groups: groups };
+}"#;
+
+/// The kanban column state [`KANBAN_COLUMN_PROBE`] returns.
+#[derive(Debug, Deserialize)]
+struct KanbanColumnProbe {
+    present: bool,
+    cards: Vec<String>,
+    groups: Vec<OrphanGroupProbe>,
+}
+
+/// One orphaned subtask group and the parent it names.
+#[derive(Debug, Deserialize)]
+struct OrphanGroupProbe {
+    parent: String,
+    mini: String,
+    above: bool,
+    cards: Vec<String>,
+}
 
 /// The routed-area state [`ROUTES_PROBE`] returns.
 #[derive(Debug, Deserialize)]
@@ -4336,6 +4403,146 @@ async fn scenario_breadcrumb(harness: Harness) {
 }
 
 #[test]
+fn kanban_orphan_groups() {
+    run_scenario("kanban orphan groups", scenario_kanban_orphan_groups);
+}
+
+async fn scenario_kanban_orphan_groups(harness: Harness) {
+    let Harness { page, origin, .. } = harness;
+
+    // Setup: a fresh boot, then the fixture project tab and its task list child.
+    clear_session(&page).await;
+    page.goto(&origin, None)
+        .await
+        .expect("the SPA origin should load for the orphan group pins");
+    expect(page.locator("[data-page=\"projects\"]"))
+        .with_timeout(BOOT_TIMEOUT)
+        .to_be_visible()
+        .await
+        .expect("the Projects page should render before the orphan group pins");
+    page.locator(format!("[data-project-card=\"{PROJECT_ID}\"]"))
+        .first()
+        .click(None)
+        .await
+        .expect("the project card should open its tab");
+    wait_for_container(&page, "the project tab open", |probe| {
+        probe.wrappers == 1 && probe.active_view == "project"
+    })
+    .await;
+    page.locator("[data-tab-active=\"true\"] [data-panel=\"task-lists\"]")
+        .click(None)
+        .await
+        .expect("the Task Lists pill should be clickable");
+    let task_list_card = page.locator(format!(
+        "[data-tab-active=\"true\"] [data-task-list-card=\"{TASK_LIST_ID}\"]",
+    ));
+    expect(task_list_card.clone())
+        .with_timeout(UI_TIMEOUT)
+        .to_be_visible()
+        .await
+        .expect("the task lists panel should list the fixture task list");
+    task_list_card
+        .click(None)
+        .await
+        .expect("the task list card should open its child tab");
+    wait_for_container(&page, "the task list tab open", |probe| {
+        probe.wrappers == 2 && probe.active_view == "task-list"
+    })
+    .await;
+
+    // === Orphaned subtask groups (one mini parent card per parent) ===
+    //
+    // The review column's page holds one parent beside three orphaned subtasks: two of them name
+    // one parent and the third names another, and the page places the same parent's two subtasks
+    // apart. A render pass must gather each parent's subtasks into one run under that parent's
+    // mini card, so a parent never appears as two groups and no subtask renders bare.
+    let column = wait_for_kanban_column(&page, REVIEW_COLUMN_LABEL, |probe| {
+        probe.present
+            && probe.cards.len() == 4
+            && probe.groups.len() == 2
+            && probe.groups.iter().all(|group| !group.mini.is_empty())
+    })
+    .await;
+
+    assert!(
+        column.cards.iter().any(|card| card == REVIEW_PARENT_ID),
+        "the review column renders the parent its own page carries: {column:?}"
+    );
+    assert!(
+        column
+            .groups
+            .iter()
+            .all(|group| group.parent != REVIEW_PARENT_ID),
+        "a parent in the column renders as a card of its own, with no group and no mini card: \
+         {column:?}"
+    );
+
+    let first_run = column
+        .groups
+        .iter()
+        .filter(|group| group.parent == ORPHAN_PARENT_A_ID)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        first_run.len(),
+        1,
+        "one parent renders as one group, whatever the page order: {column:?}"
+    );
+    assert_eq!(
+        first_run[0].mini, ORPHAN_PARENT_A_ID,
+        "the group carries its parent's mini card: {column:?}"
+    );
+    assert_eq!(
+        sorted(&first_run[0].cards),
+        sorted(&[ORPHAN_A_FIRST_ID, ORPHAN_A_LAST_ID]),
+        "the group holds every subtask that names the parent, and no other: {column:?}"
+    );
+
+    let second_run = column
+        .groups
+        .iter()
+        .filter(|group| group.parent == ORPHAN_PARENT_B_ID)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        second_run.len(),
+        1,
+        "the other parent renders as one group too: {column:?}"
+    );
+    assert_eq!(
+        second_run[0].mini, ORPHAN_PARENT_B_ID,
+        "the group carries its parent's mini card: {column:?}"
+    );
+    assert_eq!(
+        second_run[0].cards,
+        vec![ORPHAN_B_ID],
+        "the group holds the subtask that names the parent: {column:?}"
+    );
+
+    assert!(
+        column.groups.iter().all(|group| group.above),
+        "each parent's mini card sits above the group's subtasks: {column:?}"
+    );
+
+    assert_eq!(
+        column.groups.len(),
+        2,
+        "one group per orphaned parent, and no stray group: {column:?}"
+    );
+
+    let position = |id: &str| {
+        column
+            .cards
+            .iter()
+            .position(|card| card == id)
+            .unwrap_or_else(|| panic!("the review column renders {id}: {column:?}"))
+    };
+    assert_eq!(
+        position(ORPHAN_A_FIRST_ID).abs_diff(position(ORPHAN_A_LAST_ID)),
+        1,
+        "a parent's orphaned subtasks render contiguously, whatever the page order: {column:?}"
+    );
+}
+
+#[test]
 fn update_pill() {
     run_scenario("update pill", scenario_update_pill);
 }
@@ -4850,6 +5057,40 @@ async fn wait_for_closed_surface(page: &Page) -> SurfaceProbe {
         );
         thread::sleep(Duration::from_millis(25));
     }
+}
+
+/// Reads one kanban column in one round trip.
+async fn kanban_column_probe(page: &Page, label: &str) -> KanbanColumnProbe {
+    page.evaluate(KANBAN_COLUMN_PROBE, Some(&label))
+        .await
+        .expect("the page should report the kanban column")
+}
+
+/// Polls one kanban column until `predicate` holds, so its fetches have time to land.
+async fn wait_for_kanban_column(
+    page: &Page,
+    label: &str,
+    predicate: impl Fn(&KanbanColumnProbe) -> bool,
+) -> KanbanColumnProbe {
+    let deadline = Instant::now() + UI_TIMEOUT;
+    loop {
+        let probe = kanban_column_probe(page, label).await;
+        if predicate(&probe) {
+            return probe;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the {label} column never reached the expected state: {probe:?}"
+        );
+        thread::sleep(Duration::from_millis(25));
+    }
+}
+
+/// The ids of one assertion, ordered, so a pin compares membership and not the page order.
+fn sorted<S: AsRef<str>>(ids: impl IntoIterator<Item = S>) -> Vec<String> {
+    let mut ids: Vec<String> = ids.into_iter().map(|id| id.as_ref().to_string()).collect();
+    ids.sort();
+    ids
 }
 
 /// Reads the container state in one round trip.
@@ -5775,7 +6016,7 @@ fn api_response(path: &str, query: &str, update: &UpdateStub) -> Response {
                 )
             }
         }
-        _ => match record_by_path(path) {
+        _ => match record_by_path(path, query) {
             Some(body) => Response::json(200, &body),
             None => Response::json(
                 404,
@@ -5786,7 +6027,10 @@ fn api_response(path: &str, query: &str, update: &UpdateStub) -> Response {
 }
 
 /// One record the stub serves by id, when the path names one it knows.
-fn record_by_path(path: &str) -> Option<String> {
+///
+/// The query string is read too: a kanban column asks for one status, so the task page answers the
+/// column that asked.
+fn record_by_path(path: &str, query: &str) -> Option<String> {
     if let Some(body) = project_by_path(path) {
         return Some(body);
     }
@@ -5797,7 +6041,7 @@ fn record_by_path(path: &str) -> Option<String> {
         return Some(task_list_record(TASK_LIST_ID, PROJECT_ID, TASK_LIST_TITLE));
     }
     if path == format!("task-lists/{TASK_LIST_ID}/tasks") {
-        return Some(task_page());
+        return Some(task_page(status_filter(query), parent_filter(query)));
     }
     if path == format!("task-lists/{SECOND_TASK_LIST_ID}/stats") {
         return Some(empty_task_stats_record(SECOND_TASK_LIST_ID));
@@ -5814,6 +6058,9 @@ fn record_by_path(path: &str) -> Option<String> {
     }
     if path == format!("tasks/{TASK_ID}") {
         return Some(task_record());
+    }
+    if let Some(body) = orphan_parent_by_path(path) {
+        return Some(body);
     }
     if path == format!("skills/{SKILL_ID}") {
         return Some(skill_record());
@@ -5901,7 +6148,7 @@ fn task_list_page(project_id: Option<&str>) -> String {
 
 fn task_stats_record(task_list_id: &str) -> String {
     format!(
-        "{{\"list_id\":\"{task_list_id}\",\"total\":1,\"backlog\":0,\"todo\":1,\"in_progress\":0,\"review\":0,\"done\":0,\"cancelled\":0}}"
+        "{{\"list_id\":\"{task_list_id}\",\"total\":5,\"backlog\":0,\"todo\":1,\"in_progress\":0,\"review\":4,\"done\":0,\"cancelled\":0}}"
     )
 }
 
@@ -5919,11 +6166,108 @@ fn task_record() -> String {
     )
 }
 
-fn task_page() -> String {
+/// The page of the fixture task list, in the shape `Paginated<Task>` deserializes.
+///
+/// The review column holds one parent beside the orphaned subtasks of two other parents, so one
+/// column render pass carries rows of both kinds. A request that names a parent asks for that
+/// task's subtasks, and no fixture row holds any, so it answers an empty page.
+fn task_page(status: Option<&str>, parent_id: Option<&str>) -> String {
+    if parent_id.is_some() {
+        return empty_page();
+    }
+    match status {
+        Some("review") => review_column_page(),
+        _ => format!(
+            "{{\"items\":[{}],\"total\":1,\"limit\":25,\"offset\":0}}",
+            task_record()
+        ),
+    }
+}
+
+/// The review column's page: one parent with the orphaned subtasks of two other parents.
+///
+/// The rows arrive in the `updated_at` order the column asks for, which places the two subtasks
+/// of `ORPHAN_PARENT_A_ID` either side of `ORPHAN_PARENT_B_ID`'s one.
+fn review_column_page() -> String {
+    let items = [
+        review_task_record(
+            REVIEW_PARENT_ID,
+            None,
+            "E2E Review Parent",
+            "2026-01-01 00:05:00",
+        ),
+        review_task_record(
+            ORPHAN_A_FIRST_ID,
+            Some(ORPHAN_PARENT_A_ID),
+            "E2E Orphan A First",
+            "2026-01-01 00:04:00",
+        ),
+        review_task_record(
+            ORPHAN_B_ID,
+            Some(ORPHAN_PARENT_B_ID),
+            "E2E Orphan B",
+            "2026-01-01 00:03:00",
+        ),
+        review_task_record(
+            ORPHAN_A_LAST_ID,
+            Some(ORPHAN_PARENT_A_ID),
+            "E2E Orphan A Last",
+            "2026-01-01 00:02:00",
+        ),
+    ];
     format!(
-        "{{\"items\":[{}],\"total\":1,\"limit\":25,\"offset\":0}}",
-        task_record()
+        "{{\"items\":[{}],\"total\":4,\"limit\":25,\"offset\":0}}",
+        items.join(",")
     )
+}
+
+/// One task record of the review column's page, in the shape `Task` deserializes.
+fn review_task_record(id: &str, parent_id: Option<&str>, title: &str, updated_at: &str) -> String {
+    let parent = match parent_id {
+        Some(parent_id) => format!("\"{parent_id}\""),
+        None => "null".to_string(),
+    };
+    format!(
+        "{{\"id\":\"{id}\",\"list_id\":\"{TASK_LIST_ID}\",\"parent_id\":{parent},\"title\":\"{title}\",\"description\":null,\"status\":\"review\",\"priority\":3,\"tags\":[\"e2e\"],\"external_refs\":[],\"created_at\":\"2026-01-01 00:00:00\",\"updated_at\":\"{updated_at}\"}}"
+    )
+}
+
+/// A parent the review column's orphaned subtasks name, when the path asks for that parent.
+///
+/// Neither parent renders in the column's own page, so the subtasks that name them are orphaned.
+fn orphan_parent_by_path(path: &str) -> Option<String> {
+    let id = path.strip_prefix("tasks/")?;
+    match id {
+        ORPHAN_PARENT_A_ID => Some(review_task_record(
+            ORPHAN_PARENT_A_ID,
+            None,
+            "E2E Orphan Parent A",
+            "2026-01-01 00:00:00",
+        )),
+        ORPHAN_PARENT_B_ID => Some(review_task_record(
+            ORPHAN_PARENT_B_ID,
+            None,
+            "E2E Orphan Parent B",
+            "2026-01-01 00:00:00",
+        )),
+        _ => None,
+    }
+}
+
+/// The `status` a query string names, when it names one.
+fn status_filter(query: &str) -> Option<&str> {
+    query
+        .split('&')
+        .find_map(|pair| pair.strip_prefix("status="))
+        .filter(|status| !status.is_empty())
+}
+
+/// The `parent_id` a query string names, when it names one.
+fn parent_filter(query: &str) -> Option<&str> {
+    query
+        .split('&')
+        .find_map(|pair| pair.strip_prefix("parent_id="))
+        .filter(|parent| !parent.is_empty())
 }
 
 /// The fixture skill, so the project dashboard lists a card to open the skill detail surface.
