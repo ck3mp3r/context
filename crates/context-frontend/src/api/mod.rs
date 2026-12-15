@@ -300,6 +300,8 @@ pub mod tasks {
         order: Option<&str>,
         parent_id: Option<&str>,
         task_type: Option<&str>,
+        before_cursor: Option<&str>,
+        after_cursor: Option<&str>,
     ) -> Result<Paginated<Task>> {
         let mut url = format!("{}/task-lists/{}/tasks", API_BASE, list_id);
         let mut query_params = vec![];
@@ -324,6 +326,12 @@ pub mod tasks {
         }
         if let Some(t) = task_type {
             query_params.push(format!("type={}", t));
+        }
+        if let Some(before) = before_cursor {
+            query_params.push(format!("before_cursor={}", before));
+        }
+        if let Some(after) = after_cursor {
+            query_params.push(format!("after_cursor={}", after));
         }
         query_params.push(format!("include_description={}", true));
 

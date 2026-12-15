@@ -262,6 +262,9 @@ pub struct Paginated<T> {
     pub total: usize,
     pub limit: usize,
     pub offset: usize,
+    /// Cursor of the last item the response carries; null when it carries no rows.
+    #[serde(default)]
+    pub cursor: Option<String>,
 }
 
 /// API error response

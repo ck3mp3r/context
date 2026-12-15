@@ -95,16 +95,45 @@ fn kanban_grid_template(expanded: &str) -> String {
 /// stats, which rebuilds the board and with it every column. Keeping the loaded count above the
 /// rebuild lets a fresh column re-read the rows the user had loaded instead of collapsing back to
 /// its first page.
+///
+/// The loaded rows are described twice: the offset counts them, and the cursor names the last one.
+/// The column's fetch reads the offset today; the cursor is the anchor it reads once the fetch
+/// switches to cursor reads.
 #[derive(Clone, Copy)]
 pub struct KanbanLoadedRows {
+    cursor: Signal<Option<String>>,
+    record_cursor: Callback<Option<String>>,
     offset: Signal<usize>,
-    record: Callback<usize>,
+    record_offset: Callback<usize>,
 }
 
 impl KanbanLoadedRows {
-    /// Bundle a column's loaded offset with the writer that records the next one.
-    pub fn new(offset: Signal<usize>, record: Callback<usize>) -> Self {
-        Self { offset, record }
+    /// Bundle a column's loaded cursor and offset with the writers that record the next ones.
+    pub fn new(
+        cursor: Signal<Option<String>>,
+        record_cursor: Callback<Option<String>>,
+        offset: Signal<usize>,
+        record_offset: Callback<usize>,
+    ) -> Self {
+        Self {
+            cursor,
+            record_cursor,
+            offset,
+            record_offset,
+        }
+    }
+
+    /// The cursor of the last row this column loaded, or `None` while it holds no anchored range.
+    ///
+    /// The read is untracked, like the offset read: a page load records a new cursor, and a tracked
+    /// read would re-run the column's fetch effect for a page it already holds.
+    fn cursor(&self) -> Option<String> {
+        self.cursor.get_untracked()
+    }
+
+    /// Records the cursor of the last row a page load appended, or `None` for no anchored range.
+    fn record(&self, cursor: Option<String>) {
+        self.record_cursor.run(cursor);
     }
 
     /// The offset of the last page this column loaded.
@@ -116,8 +145,8 @@ impl KanbanLoadedRows {
     }
 
     /// Records the offset of the page a load-more just appended.
-    fn record(&self, offset: usize) {
-        self.record.run(offset);
+    fn record_offset(&self, offset: usize) {
+        self.record_offset.run(offset);
     }
 }
 
@@ -233,6 +262,8 @@ pub fn KanbanColumn(
                 Some(sort_order),
                 None,
                 None, // Fetch all tasks - filter orphaned subtasks in UI (lines 136-160)
+                None, // before_cursor - the column reads an offset window
+                None, // after_cursor
             )
             .await;
             // A load-more that started after this fetch carries a later snapshot of the same column,
@@ -263,6 +294,8 @@ pub fn KanbanColumn(
                 Some(sort_order),
                 None,
                 None, // Fetch all tasks - filter orphaned subtasks in UI (lines 136-160)
+                None, // before_cursor
+                None, // after_cursor - the load-more reads an offset window
             )
             .await;
             if let Ok(paginated) = result {
@@ -274,7 +307,13 @@ pub fn KanbanColumn(
                 // A page a later fetch overtook still counts as a page the user asked for: its
                 // offset is recorded, and the refetch that overtook it reads a window covering the
                 // recorded offset plus one page.
-                pages.record(new_offset);
+                pages.record_offset(new_offset);
+                // A read that runs on an anchor hands back the anchor the next page continues from.
+                // This load-more reads an offset window, so it runs on no anchor and the loaded
+                // cursor stays empty.
+                if pages.cursor().is_some() {
+                    pages.record(paginated.cursor);
+                }
                 if !applied {
                     set_refetch_trigger.update(|n| *n = n.wrapping_add(1));
                 }
@@ -607,6 +646,8 @@ pub fn TaskCard(
                 None,           // order
                 Some(&task_id), // parent_id filter
                 None,           // task_type - we want subtasks here
+                None,           // before_cursor
+                None,           // after_cursor
             )
             .await
             {
@@ -795,6 +836,8 @@ pub fn SubtaskList(
                 Some("asc"),          // ascending
                 Some(&task_id),       // parent_id filter
                 None,                 // task_type - we want subtasks here
+                None,                 // before_cursor
+                None,                 // after_cursor
             )
             .await
             {
@@ -1054,6 +1097,8 @@ pub fn TaskDetailDialog(
                         Some("priority"),
                         Some("asc"),
                         Some(&parent_id),
+                        None,
+                        None,
                         None,
                     )
                     .await
@@ -1405,6 +1450,11 @@ pub fn TaskListContent(task_list: Signal<TaskList>) -> impl IntoView {
     // rebuilt column keeps the pages the user loaded.
     let loaded_rows = RwSignal::new(std::collections::HashMap::<&'static str, usize>::new());
 
+    // The anchor each kanban column's loaded range ends at, keyed by status, for the same reason:
+    // it outlives the rebuild that remounts the columns.
+    let loaded_cursors =
+        RwSignal::new(std::collections::HashMap::<&'static str, Option<String>>::new());
+
     // Inline custom property that drives the expanded grid template
     let board_style = move || match expanded_status.get() {
         Some(status) => format!("--kanban-grid-cols: {}", kanban_grid_template(status)),
@@ -1534,6 +1584,16 @@ pub fn TaskListContent(task_list: Signal<TaskList>) -> impl IntoView {
                                             });
 
                                             let pages = KanbanLoadedRows::new(
+                                                Signal::derive(move || {
+                                                    loaded_cursors.with(|cursors| {
+                                                        cursors.get(status).cloned().unwrap_or_default()
+                                                    })
+                                                }),
+                                                Callback::new(move |cursor: Option<String>| {
+                                                    loaded_cursors.update(|cursors| {
+                                                        cursors.insert(status, cursor);
+                                                    });
+                                                }),
                                                 Signal::derive(move || {
                                                     loaded_rows.with(|rows| {
                                                         rows.get(status).copied().unwrap_or_default()
