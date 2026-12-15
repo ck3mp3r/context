@@ -113,6 +113,19 @@ const ORPHAN_A_LAST_ID: &str = "e2e00105";
 /// The orphaned subtask of `ORPHAN_PARENT_B_ID`, the only one its parent holds.
 const ORPHAN_B_ID: &str = "e2e00106";
 
+/// The label of the kanban column whose list endpoint answers two pages.
+const PAGED_COLUMN_LABEL: &str = "Backlog";
+
+/// The rows one page of a column's own list request carries.
+const COLUMN_PAGE_SIZE: usize = 25;
+
+/// The rows the paged column's two pages carry between them: one full page, then one row more.
+const PAGED_COLUMN_ROWS: usize = COLUMN_PAGE_SIZE + 1;
+
+/// The stats count for the paged column's status: its rows, plus the subtasks that render inside a
+/// parent card. The two totals differ, so a guard that reads the stats count never reaches one.
+const PAGED_COLUMN_STATS: usize = PAGED_COLUMN_ROWS + 2;
+
 /// How long the harness waits for the served origin before failing.
 const READY_TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -217,6 +230,26 @@ const KANBAN_COLUMN_PROBE: &str = r#"(label) => {
         };
     });
     return { present: true, cards: cards, groups: groups };
+}"#;
+
+/// Pulls one kanban column to the bottom of its scroll area and fires the load-more event.
+///
+/// The column is found by the label its heading prints, the way [`KANBAN_COLUMN_PROBE`] finds it.
+/// The event is dispatched as well as the position set, so the guard runs even when the column's
+/// content fits its box.
+const KANBAN_COLUMN_SCROLL: &str = r#"(label) => {
+    const board = document.querySelector('[data-tab-active="true"] .kanban-board-grid');
+    if (!board) return false;
+    const column = Array.from(board.children).find((child) => {
+        const heading = child.querySelector('h3 span');
+        return heading !== null && (heading.textContent || '').trim() === label;
+    });
+    if (!column) return false;
+    const area = column.querySelector('.overflow-y-auto');
+    if (!area) return false;
+    area.scrollTop = area.scrollHeight;
+    area.dispatchEvent(new Event('scroll'));
+    return true;
 }"#;
 
 /// The kanban column state [`KANBAN_COLUMN_PROBE`] returns.
@@ -4543,6 +4576,99 @@ async fn scenario_kanban_orphan_groups(harness: Harness) {
 }
 
 #[test]
+fn kanban_column_stops_at_its_list_total() {
+    run_scenario(
+        "kanban column list total",
+        scenario_kanban_column_stops_at_its_list_total,
+    );
+}
+
+async fn scenario_kanban_column_stops_at_its_list_total(harness: Harness) {
+    let Harness {
+        page,
+        server,
+        origin,
+        ..
+    } = harness;
+
+    // Setup: a fresh boot, then the fixture project tab and its task list child.
+    clear_session(&page).await;
+    page.goto(&origin, None)
+        .await
+        .expect("the SPA origin should load for the column total pins");
+    expect(page.locator("[data-page=\"projects\"]"))
+        .with_timeout(BOOT_TIMEOUT)
+        .to_be_visible()
+        .await
+        .expect("the Projects page should render before the column total pins");
+    page.locator(format!("[data-project-card=\"{PROJECT_ID}\"]"))
+        .first()
+        .click(None)
+        .await
+        .expect("the project card should open its tab");
+    wait_for_container(&page, "the project tab open", |probe| {
+        probe.wrappers == 1 && probe.active_view == "project"
+    })
+    .await;
+    page.locator("[data-tab-active=\"true\"] [data-panel=\"task-lists\"]")
+        .click(None)
+        .await
+        .expect("the Task Lists pill should be clickable");
+    let task_list_card = page.locator(format!(
+        "[data-tab-active=\"true\"] [data-task-list-card=\"{TASK_LIST_ID}\"]",
+    ));
+    expect(task_list_card.clone())
+        .with_timeout(UI_TIMEOUT)
+        .to_be_visible()
+        .await
+        .expect("the task lists panel should list the fixture task list");
+    task_list_card
+        .click(None)
+        .await
+        .expect("the task list card should open its child tab");
+    wait_for_container(&page, "the task list tab open", |probe| {
+        probe.wrappers == 2 && probe.active_view == "task-list"
+    })
+    .await;
+
+    // === The load-more guard stops at the column's own list total ===
+    //
+    // The paged column's list query reports 26 rows across two pages while the stats endpoint
+    // counts 28 for that status, so a guard that reads the stats count never reaches it: after
+    // both pages the column keeps asking for a page its own total says does not exist.
+    let tasks_path = format!("task-lists/{TASK_LIST_ID}/tasks");
+    wait_for_kanban_column(&page, PAGED_COLUMN_LABEL, |probe| {
+        probe.present && probe.cards.len() == COLUMN_PAGE_SIZE
+    })
+    .await;
+
+    scroll_kanban_column_to_bottom(&page, PAGED_COLUMN_LABEL).await;
+    let loaded = wait_for_kanban_column(&page, PAGED_COLUMN_LABEL, |probe| {
+        probe.present && probe.cards.len() == PAGED_COLUMN_ROWS
+    })
+    .await;
+    assert_eq!(
+        loaded.cards.len(),
+        PAGED_COLUMN_ROWS,
+        "the second page completes the column's own total: {loaded:?}"
+    );
+    let pages = server.api_calls_containing(&tasks_path, "status=backlog");
+    assert_eq!(
+        pages, 2,
+        "the column asks for one page per load-more, and the fixture serves two"
+    );
+
+    scroll_kanban_column_to_bottom(&page, PAGED_COLUMN_LABEL).await;
+    settle_frame();
+    assert_eq!(
+        server.api_calls_containing(&tasks_path, "status=backlog"),
+        pages,
+        "both pages hold every row the column's list query reports, so no further page is asked \
+         for"
+    );
+}
+
+#[test]
 fn update_pill() {
     run_scenario("update pill", scenario_update_pill);
 }
@@ -5086,6 +5212,19 @@ async fn wait_for_kanban_column(
     }
 }
 
+/// Pulls one kanban column to the bottom of its scroll area, which is where the load-more guard
+/// reads the column's position.
+async fn scroll_kanban_column_to_bottom(page: &Page, label: &str) {
+    let scrolled: bool = page
+        .evaluate(KANBAN_COLUMN_SCROLL, Some(&label))
+        .await
+        .expect("the page should report the kanban column's scroll area");
+    assert!(
+        scrolled,
+        "the {label} column should carry a scroll area to pull to the bottom"
+    );
+}
+
 /// The ids of one assertion, ordered, so a pin compares membership and not the page order.
 fn sorted<S: AsRef<str>>(ids: impl IntoIterator<Item = S>) -> Vec<String> {
     let mut ids: Vec<String> = ids.into_iter().map(|id| id.as_ref().to_string()).collect();
@@ -5458,7 +5597,8 @@ fn origin_answers(addr: &SocketAddr) -> bool {
 /// outlive the run: `Drop` stops the accept loop and joins the thread.
 struct StaticServer {
     addr: SocketAddr,
-    /// Every request path the server answered, in arrival order: the boot-fetch witness.
+    /// Every request target the server answered, in arrival order, query string included: the
+    /// boot-fetch and per-request witness.
     requests: Arc<Mutex<Vec<String>>>,
     /// The mutable update stub: the pill re-reads `/update/status` after every announcement.
     update: Arc<UpdateStub>,
@@ -5526,18 +5666,37 @@ impl StaticServer {
 
     /// How many requests this server answered for one exact path, since the run started.
     ///
-    /// The stub answers API paths whose query string was already stripped, so an exact comparison
-    /// counts one request and no lookalike beside it.
+    /// A request whose target carries a query string still counts for its path, so a caller that
+    /// names no query counts every request for that path regardless of its filters.
     fn calls(&self, path: &str) -> usize {
+        let with_query = format!("{path}?");
         self.requests
             .lock()
-            .map(|log| log.iter().filter(|request| *request == path).count())
+            .map(|log| {
+                log.iter()
+                    .filter(|target| *target == path || target.starts_with(&with_query))
+                    .count()
+            })
             .unwrap_or_default()
     }
 
-    /// How many requests this server answered for one API path.
+    /// How many requests this server answered for one API path, since the run started.
     fn api_calls(&self, path: &str) -> usize {
         self.calls(&format!("{API_PREFIX}{path}"))
+    }
+
+    /// How many requests this server answered for one API path whose target also carries `needle`,
+    /// which tells one filtered request from another for the same path.
+    fn api_calls_containing(&self, path: &str, needle: &str) -> usize {
+        let prefix = format!("{API_PREFIX}{path}?");
+        self.requests
+            .lock()
+            .map(|log| {
+                log.iter()
+                    .filter(|target| target.starts_with(&prefix) && target.contains(needle))
+                    .count()
+            })
+            .unwrap_or_default()
     }
 }
 
@@ -5601,7 +5760,7 @@ fn serve_connection(
     }
 
     if let Ok(mut log) = requests.lock() {
-        log.push(path.to_string());
+        log.push(head.target.clone());
     }
 
     let response = route(&head.target, dist, update);
@@ -6041,7 +6200,11 @@ fn record_by_path(path: &str, query: &str) -> Option<String> {
         return Some(task_list_record(TASK_LIST_ID, PROJECT_ID, TASK_LIST_TITLE));
     }
     if path == format!("task-lists/{TASK_LIST_ID}/tasks") {
-        return Some(task_page(status_filter(query), parent_filter(query)));
+        return Some(task_page(
+            status_filter(query),
+            parent_filter(query),
+            offset_filter(query),
+        ));
     }
     if path == format!("task-lists/{SECOND_TASK_LIST_ID}/stats") {
         return Some(empty_task_stats_record(SECOND_TASK_LIST_ID));
@@ -6147,8 +6310,11 @@ fn task_list_page(project_id: Option<&str>) -> String {
 }
 
 fn task_stats_record(task_list_id: &str) -> String {
+    let todo = 1;
+    let review = 4;
+    let total = todo + review + PAGED_COLUMN_STATS;
     format!(
-        "{{\"list_id\":\"{task_list_id}\",\"total\":5,\"backlog\":0,\"todo\":1,\"in_progress\":0,\"review\":4,\"done\":0,\"cancelled\":0}}"
+        "{{\"list_id\":\"{task_list_id}\",\"total\":{total},\"backlog\":{PAGED_COLUMN_STATS},\"todo\":{todo},\"in_progress\":0,\"review\":{review},\"done\":0,\"cancelled\":0}}"
     )
 }
 
@@ -6169,19 +6335,44 @@ fn task_record() -> String {
 /// The page of the fixture task list, in the shape `Paginated<Task>` deserializes.
 ///
 /// The review column holds one parent beside the orphaned subtasks of two other parents, so one
-/// column render pass carries rows of both kinds. A request that names a parent asks for that
-/// task's subtasks, and no fixture row holds any, so it answers an empty page.
-fn task_page(status: Option<&str>, parent_id: Option<&str>) -> String {
+/// column render pass carries rows of both kinds. The backlog column answers two pages, so its
+/// load-more has a second page to stop at. A request that names a parent asks for that task's
+/// subtasks, and no fixture row holds any, so it answers an empty page.
+fn task_page(status: Option<&str>, parent_id: Option<&str>, offset: usize) -> String {
     if parent_id.is_some() {
         return empty_page();
     }
     match status {
         Some("review") => review_column_page(),
+        Some("backlog") => paged_column_page(offset),
         _ => format!(
             "{{\"items\":[{}],\"total\":1,\"limit\":25,\"offset\":0}}",
             task_record()
         ),
     }
+}
+
+/// The paged column's page: one full page of parent rows, then the rows that complete its total.
+///
+/// The page total is the count the column's loaded pages can reach. The stats record counts two
+/// rows more, which is how the two totals come apart for a status whose subtasks render inside a
+/// parent card.
+fn paged_column_page(offset: usize) -> String {
+    let start = offset.min(PAGED_COLUMN_ROWS);
+    let end = (start + COLUMN_PAGE_SIZE).min(PAGED_COLUMN_ROWS);
+    let items: Vec<String> = (start..end).map(paged_task_record).collect();
+    format!(
+        "{{\"items\":[{}],\"total\":{PAGED_COLUMN_ROWS},\"limit\":{COLUMN_PAGE_SIZE},\"offset\":{offset}}}",
+        items.join(",")
+    )
+}
+
+/// One row of the paged column's page, in the shape `Task` deserializes.
+fn paged_task_record(index: usize) -> String {
+    let id = format!("e2e010{index:02}");
+    format!(
+        "{{\"id\":\"{id}\",\"list_id\":\"{TASK_LIST_ID}\",\"parent_id\":null,\"title\":\"E2E Paged Task {index}\",\"description\":null,\"status\":\"backlog\",\"priority\":3,\"tags\":[\"e2e\"],\"external_refs\":[],\"created_at\":\"2026-01-01 00:00:00\",\"updated_at\":\"2026-01-01 00:00:00\"}}"
+    )
 }
 
 /// The review column's page: one parent with the orphaned subtasks of two other parents.
@@ -6268,6 +6459,15 @@ fn parent_filter(query: &str) -> Option<&str> {
         .split('&')
         .find_map(|pair| pair.strip_prefix("parent_id="))
         .filter(|parent| !parent.is_empty())
+}
+
+/// The `offset` a query string names, when it names one.
+fn offset_filter(query: &str) -> usize {
+    query
+        .split('&')
+        .find_map(|pair| pair.strip_prefix("offset="))
+        .and_then(|offset| offset.parse().ok())
+        .unwrap_or_default()
 }
 
 /// The fixture skill, so the project dashboard lists a card to open the skill detail surface.

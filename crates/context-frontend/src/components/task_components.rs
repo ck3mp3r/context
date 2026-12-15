@@ -98,6 +98,10 @@ pub fn KanbanColumn(
     let (tasks, set_tasks) = signal(Vec::<Task>::new());
     let (offset, set_offset) = signal(0);
     let (loading, set_loading) = signal(false);
+    // The total the column's own list query reports: the count its loaded pages can reach. It is
+    // narrower than the stats-derived `total_count`, which also counts rows no page of this
+    // column can carry.
+    let (list_total, set_list_total) = signal(0);
 
     // Task detail dialog state - store task ID only, not the whole object
     let (selected_task_id, set_selected_task_id) = signal(String::new());
@@ -172,6 +176,7 @@ pub fn KanbanColumn(
             )
             .await;
             if let Ok(paginated) = result {
+                set_list_total.set(paginated.total);
                 set_tasks.set(paginated.items);
             }
             set_loaded.set(true);
@@ -197,6 +202,7 @@ pub fn KanbanColumn(
             )
             .await;
             if let Ok(paginated) = result {
+                set_list_total.set(paginated.total);
                 set_tasks.update(|t| t.extend(paginated.items));
                 set_offset.set(new_offset);
             }
@@ -227,9 +233,10 @@ pub fn KanbanColumn(
             let scroll_top = el.scroll_top() as f64;
             let client_height = el.client_height() as f64;
 
-            // Load more when within 200px of bottom
+            // Load more when within 200px of bottom, and only while the column's own list query
+            // still reports rows the loaded pages do not hold.
             let displayed = tasks.get().len();
-            if scroll_top + client_height >= scroll_height - 200.0 && displayed < total_count {
+            if scroll_top + client_height >= scroll_height - 200.0 && displayed < list_total.get() {
                 load_more(());
             }
         }
