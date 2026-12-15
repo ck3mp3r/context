@@ -2,12 +2,15 @@
 
 use std::str::FromStr;
 
+use sqlx::query::Query;
+use sqlx::sqlite::{Sqlite, SqliteArguments, SqliteRow};
 use sqlx::{Row, SqlitePool};
 
 use super::helpers::{build_limit_offset_clause, build_order_clause, restore_row, soft_delete_row};
+use super::task_cursor::{self, CursorKey, CursorMode, TaskCursor};
 use context_core::{
-    DbError, DbResult, ListResult, Task, TaskQuery, TaskRepository, TaskStats, TaskStatus,
-    TransitionLog,
+    DbError, DbResult, ListResult, PageSort, SortOrder, Task, TaskQuery, TaskRepository, TaskStats,
+    TaskStatus, TransitionLog,
 };
 use context_core::{TASK_DESCRIPTION_MAX, current_timestamp, generate_entity_id};
 
@@ -72,6 +75,290 @@ async fn check_parent_depth(pool: &SqlitePool, parent_id: &str) -> DbResult<()> 
         });
     }
     Ok(())
+}
+
+/// Activity sort key: a parent's newest live child update, falling back to its own
+/// `updated_at`. SQLite rejects a SELECT alias in WHERE, so a cursor read repeats
+/// this expression instead of naming the `last_activity_at` alias.
+const ACTIVITY_SORT_KEY: &str = "COALESCE((SELECT MAX(updated_at) FROM task AS child WHERE child.parent_id = task.id AND child.deleted_at IS NULL), task.updated_at)";
+
+/// Direction of a keyset read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CursorDirection {
+    /// Rows strictly after the anchor.
+    After,
+    /// Rows from the top of the order through the anchor row, inclusive.
+    Before,
+}
+
+/// A value bound into a cursor predicate.
+enum CursorBind {
+    Text(String),
+    Int(i64),
+}
+
+/// A sort a read can mint and consume cursors for.
+struct CursorSort {
+    mode: CursorMode,
+    /// Sort key expression; also the ORDER BY key.
+    sort_key: String,
+    /// True when the sort key is the computed `last_activity_at` column.
+    activity_key: bool,
+    /// ORDER BY clause with the `task.id` tiebreaker appended.
+    order_by: String,
+}
+
+/// A keyset read: the anchor a request supplied, resolved against a cursor sort.
+struct CursorRead {
+    anchor: TaskCursor,
+    direction: CursorDirection,
+    /// LIMIT clause applied to the read.
+    limit_clause: String,
+    /// Limit reported to the caller; `None` for an unbounded range read.
+    reported_limit: Option<usize>,
+}
+
+impl CursorRead {
+    /// WHERE predicate of this read, plus the values it binds.
+    fn where_condition(&self, sort_key: &str) -> (String, Vec<CursorBind>) {
+        let id = CursorBind::Text(self.anchor.id.clone());
+        match (&self.anchor.key, self.direction) {
+            (CursorKey::Timestamp(key), CursorDirection::After) => (
+                format!("({sort_key}, task.id) < (?, ?)"),
+                vec![CursorBind::Text(key.clone()), id],
+            ),
+            (CursorKey::Timestamp(key), CursorDirection::Before) => (
+                format!("({sort_key}, task.id) >= (?, ?)"),
+                vec![CursorBind::Text(key.clone()), id],
+            ),
+            (CursorKey::Priority(Some(key)), CursorDirection::After) => (
+                format!("({0} > ? OR ({0} = ? AND task.id > ?))", sort_key),
+                vec![CursorBind::Int(*key), CursorBind::Int(*key), id],
+            ),
+            (CursorKey::Priority(None), CursorDirection::After) => (
+                format!(
+                    "({0} IS NOT NULL OR ({0} IS NULL AND task.id > ?))",
+                    sort_key
+                ),
+                vec![id],
+            ),
+            (CursorKey::Priority(Some(key)), CursorDirection::Before) => (
+                format!(
+                    "({0} IS NULL OR {0} < ? OR ({0} = ? AND task.id <= ?))",
+                    sort_key
+                ),
+                vec![CursorBind::Int(*key), CursorBind::Int(*key), id],
+            ),
+            (CursorKey::Priority(None), CursorDirection::Before) => (
+                format!("({0} IS NULL AND task.id <= ?)", sort_key),
+                vec![id],
+            ),
+        }
+    }
+}
+
+/// Sort mode a cursor read requires, derived from the request's sort.
+fn requested_cursor_mode(page: &PageSort) -> Option<CursorMode> {
+    let sort_field = page.sort_by.as_deref().unwrap_or("created_at");
+    let order = page.sort_order.unwrap_or(SortOrder::Asc);
+
+    match (sort_field, order) {
+        ("updated_at", SortOrder::Desc) => Some(CursorMode::UpdatedDesc),
+        ("priority", SortOrder::Asc) => Some(CursorMode::PriorityAsc),
+        _ => None,
+    }
+}
+
+/// Cursor sort the query supports, if any.
+///
+/// Cursors run on the plain (non-`json_each`) branch only, so a tag filter — the
+/// only `json_each` trigger — disables them.
+fn cursor_sort(query: &TaskQuery, needs_activity_column: bool) -> Option<CursorSort> {
+    if query.tags.as_ref().is_some_and(|tags| !tags.is_empty()) {
+        return None;
+    }
+
+    let mode = requested_cursor_mode(&query.page)?;
+
+    let (sort_key, activity_key, direction_sql) = match mode {
+        CursorMode::UpdatedDesc if needs_activity_column => {
+            (ACTIVITY_SORT_KEY.to_string(), true, "DESC")
+        }
+        CursorMode::UpdatedDesc => ("task.updated_at".to_string(), false, "DESC"),
+        CursorMode::PriorityAsc => ("task.priority".to_string(), false, "ASC"),
+    };
+
+    let order_by = format!("ORDER BY {sort_key} {direction_sql}, task.id ASC");
+
+    Some(CursorSort {
+        mode,
+        sort_key,
+        activity_key,
+        order_by,
+    })
+}
+
+/// Resolve the query's cursor parameters into a keyset read.
+fn resolve_cursor(query: &TaskQuery, sort: Option<&CursorSort>) -> DbResult<Option<CursorRead>> {
+    let (raw, direction) = match (&query.after_cursor, &query.before_cursor) {
+        (None, None) => return Ok(None),
+        (Some(raw), None) => (raw.as_str(), CursorDirection::After),
+        (None, Some(raw)) => (raw.as_str(), CursorDirection::Before),
+        (Some(_), Some(_)) => {
+            return Err(DbError::Validation {
+                message: "Provide either after_cursor or before_cursor, not both".to_string(),
+            });
+        }
+    };
+
+    if query.tags.as_ref().is_some_and(|tags| !tags.is_empty()) {
+        return Err(DbError::Validation {
+            message: "Cursor reads do not support tag filters".to_string(),
+        });
+    }
+
+    let sort = sort.ok_or(DbError::Validation {
+        message: "Cursor reads require sort_by 'updated_at' with order 'desc', or \
+                  sort_by 'priority' with order 'asc'"
+            .to_string(),
+    })?;
+
+    if direction == CursorDirection::After && query.page.offset.is_some_and(|offset| offset > 0) {
+        return Err(DbError::Validation {
+            message: "after_cursor cannot be combined with a non-zero offset".to_string(),
+        });
+    }
+
+    let anchor = task_cursor::decode(raw)?;
+
+    if anchor.mode != sort.mode {
+        return Err(DbError::Validation {
+            message: format!(
+                "Task cursor mode '{}' does not match the requested sort",
+                anchor.mode.as_str()
+            ),
+        });
+    }
+
+    let (limit_clause, reported_limit) = match direction {
+        CursorDirection::After => (
+            match query.page.limit {
+                Some(limit) => format!(" LIMIT {limit}"),
+                None => " LIMIT -1".to_string(),
+            },
+            query.page.limit,
+        ),
+        CursorDirection::Before => (" LIMIT -1".to_string(), None),
+    };
+
+    Ok(Some(CursorRead {
+        anchor,
+        direction,
+        limit_clause,
+        reported_limit,
+    }))
+}
+
+/// Bind the filter values, then the cursor values, onto a query.
+fn bind_task_query<'q>(
+    mut query: Query<'q, Sqlite, SqliteArguments>,
+    filter_binds: &'q [String],
+    cursor_binds: &'q [CursorBind],
+) -> Query<'q, Sqlite, SqliteArguments> {
+    for value in filter_binds {
+        query = query.bind(value.as_str());
+    }
+
+    for value in cursor_binds {
+        query = match value {
+            CursorBind::Text(text) => query.bind(text.as_str()),
+            CursorBind::Int(number) => query.bind(*number),
+        };
+    }
+
+    query
+}
+
+/// Fetch the rows of a task list query.
+async fn fetch_task_rows(
+    pool: &SqlitePool,
+    sql: &str,
+    filter_binds: &[String],
+    cursor_binds: &[CursorBind],
+) -> DbResult<Vec<SqliteRow>> {
+    bind_task_query(
+        sqlx::query(sqlx::AssertSqlSafe(sql)),
+        filter_binds,
+        cursor_binds,
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(|e| DbError::Database {
+        message: e.to_string(),
+    })
+}
+
+/// Count the rows a task list query matches.
+async fn fetch_task_total(
+    pool: &SqlitePool,
+    sql: &str,
+    filter_binds: &[String],
+    cursor_binds: &[CursorBind],
+) -> DbResult<usize> {
+    let row = bind_task_query(
+        sqlx::query(sqlx::AssertSqlSafe(sql)),
+        filter_binds,
+        cursor_binds,
+    )
+    .fetch_one(pool)
+    .await
+    .map_err(|e| DbError::Database {
+        message: e.to_string(),
+    })?;
+
+    let total: i64 = row.get(0);
+    Ok(total as usize)
+}
+
+/// Cursor of the last returned row, taken from the row the read selects the sort key
+/// from.
+fn response_cursor(rows: &[SqliteRow], sort: Option<&CursorSort>) -> DbResult<Option<String>> {
+    let (Some(sort), Some(last)) = (sort, rows.last()) else {
+        return Ok(None);
+    };
+
+    let key = match sort.mode {
+        CursorMode::UpdatedDesc => {
+            let column = if sort.activity_key {
+                "last_activity_at"
+            } else {
+                "updated_at"
+            };
+            let timestamp: String = last.try_get(column).map_err(|e| DbError::Database {
+                message: e.to_string(),
+            })?;
+            CursorKey::Timestamp(timestamp)
+        }
+        CursorMode::PriorityAsc => {
+            let priority: Option<i32> =
+                last.try_get("priority").map_err(|e| DbError::Database {
+                    message: e.to_string(),
+                })?;
+            CursorKey::Priority(priority.map(i64::from))
+        }
+    };
+
+    let id: String = last.try_get("id").map_err(|e| DbError::Database {
+        message: e.to_string(),
+    })?;
+
+    let encoded = task_cursor::encode(&TaskCursor {
+        mode: sort.mode,
+        key,
+        id,
+    })?;
+
+    Ok(Some(encoded))
 }
 
 impl<'a> TaskRepository for SqliteTaskRepository<'a> {
@@ -196,6 +483,8 @@ impl<'a> TaskRepository for SqliteTaskRepository<'a> {
 
         let order_clause = build_order_clause(&query.page, &allowed_fields, "created_at");
         let limit_clause = build_limit_offset_clause(&query.page);
+        let cursor_sort = cursor_sort(query, needs_activity_column);
+        let cursor_read = resolve_cursor(query, cursor_sort.as_ref())?;
 
         // Build filter conditions
         let mut conditions: Vec<String> = Vec::new();
@@ -245,6 +534,16 @@ impl<'a> TaskRepository for SqliteTaskRepository<'a> {
             let placeholders: Vec<&str> = tags.iter().map(|_| "?").collect();
             conditions.push(format!("json_each.value IN ({})", placeholders.join(", ")));
             bind_values.extend(tags.clone());
+        }
+
+        let mut cursor_binds: Vec<CursorBind> = Vec::new();
+
+        if let Some(cursor) = &cursor_read
+            && let Some(sort) = &cursor_sort
+        {
+            let (condition, binds) = cursor.where_condition(&sort.sort_key);
+            conditions.push(condition);
+            cursor_binds = binds;
         }
 
         let where_clause = if conditions.is_empty() {
@@ -282,62 +581,53 @@ impl<'a> TaskRepository for SqliteTaskRepository<'a> {
             (sql, count_sql)
         } else {
             let select_cols = if needs_activity_column {
-                "task.id, task.list_id, task.parent_id, task.title, task.description, task.status, task.priority, task.tags, task.external_refs, task.created_at, task.updated_at, \
-                 COALESCE((SELECT MAX(updated_at) FROM task AS child WHERE child.parent_id = task.id AND child.deleted_at IS NULL), task.updated_at) AS last_activity_at"
+                format!(
+                    "task.id, task.list_id, task.parent_id, task.title, task.description, task.status, task.priority, task.tags, task.external_refs, task.created_at, task.updated_at, \
+                     {ACTIVITY_SORT_KEY} AS last_activity_at"
+                )
             } else {
-                "id, list_id, parent_id, title, description, status, priority, tags, external_refs, created_at, updated_at"
+                "id, list_id, parent_id, title, description, status, priority, tags, external_refs, created_at, updated_at".to_string()
             };
 
             // Replace updated_at in ORDER BY with last_activity_at if we computed it
-            let order_clause_adjusted = if needs_activity_column {
-                order_clause.replace("updated_at", "last_activity_at")
-            } else {
-                order_clause.clone()
+            let order_clause_adjusted = match &cursor_sort {
+                Some(sort) => sort.order_by.clone(),
+                None if needs_activity_column => {
+                    order_clause.replace("updated_at", "last_activity_at")
+                }
+                None => order_clause.clone(),
+            };
+            let limit_clause_adjusted = match &cursor_read {
+                Some(cursor) => cursor.limit_clause.clone(),
+                None => limit_clause.clone(),
             };
 
             let sql = format!(
                 "SELECT {}
                  FROM task
                  {} {} {}",
-                select_cols, where_clause, order_clause_adjusted, limit_clause
+                select_cols, where_clause, order_clause_adjusted, limit_clause_adjusted
             );
             let count_sql = format!("SELECT COUNT(*) FROM task {}", where_clause);
             (sql, count_sql)
         };
 
-        // Get paginated results
-        let mut query_builder = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()));
-        for value in &bind_values {
-            query_builder = query_builder.bind(value);
-        }
-
-        let rows = query_builder
-            .fetch_all(self.pool)
-            .await
-            .map_err(|e| DbError::Database {
-                message: e.to_string(),
-            })?;
-
+        let rows = fetch_task_rows(self.pool, &sql, &bind_values, &cursor_binds).await?;
         let items: Vec<Task> = rows.iter().map(row_to_task).collect();
+        let total = fetch_task_total(self.pool, &count_sql, &bind_values, &cursor_binds).await?;
+        let cursor = response_cursor(&rows, cursor_sort.as_ref())?;
 
-        // Get total count
-        let mut count_query = sqlx::query_scalar(sqlx::AssertSqlSafe(count_sql.as_str()));
-        for value in &bind_values {
-            count_query = count_query.bind(value);
-        }
-
-        let total: i64 = count_query
-            .fetch_one(self.pool)
-            .await
-            .map_err(|e| DbError::Database {
-                message: e.to_string(),
-            })?;
+        let (limit, offset) = match &cursor_read {
+            Some(cursor) => (cursor.reported_limit, 0),
+            None => (query.page.limit, query.page.offset.unwrap_or(0)),
+        };
 
         Ok(ListResult {
             items,
-            total: total as usize,
-            limit: query.page.limit,
-            offset: query.page.offset.unwrap_or(0),
+            total,
+            limit,
+            offset,
+            cursor,
         })
     }
 
@@ -356,6 +646,8 @@ impl<'a> TaskRepository for SqliteTaskRepository<'a> {
 
         let order_clause = build_order_clause(&query.page, &allowed_fields, "created_at");
         let limit_clause = build_limit_offset_clause(&query.page);
+        let cursor_sort = cursor_sort(query, needs_activity_column);
+        let cursor_read = resolve_cursor(query, cursor_sort.as_ref())?;
 
         // Build filter conditions
         let mut conditions: Vec<String> = Vec::new();
@@ -407,6 +699,16 @@ impl<'a> TaskRepository for SqliteTaskRepository<'a> {
             bind_values.extend(tags.clone());
         }
 
+        let mut cursor_binds: Vec<CursorBind> = Vec::new();
+
+        if let Some(cursor) = &cursor_read
+            && let Some(sort) = &cursor_sort
+        {
+            let (condition, binds) = cursor.where_condition(&sort.sort_key);
+            conditions.push(condition);
+            cursor_binds = binds;
+        }
+
         let where_clause = if conditions.is_empty() {
             String::new()
         } else {
@@ -442,41 +744,39 @@ impl<'a> TaskRepository for SqliteTaskRepository<'a> {
             (sql, count_sql)
         } else {
             let select_cols = if needs_activity_column {
-                "task.id, task.list_id, task.parent_id, task.title, task.status, task.priority, task.tags, task.external_refs, task.created_at, task.updated_at, \
-                 COALESCE((SELECT MAX(updated_at) FROM task AS child WHERE child.parent_id = task.id AND child.deleted_at IS NULL), task.updated_at) AS last_activity_at"
+                format!(
+                    "task.id, task.list_id, task.parent_id, task.title, task.status, task.priority, task.tags, task.external_refs, task.created_at, task.updated_at, \
+                     {ACTIVITY_SORT_KEY} AS last_activity_at"
+                )
             } else {
-                "id, list_id, parent_id, title, status, priority, tags, external_refs, created_at, updated_at"
+                "id, list_id, parent_id, title, status, priority, tags, external_refs, created_at, updated_at".to_string()
             };
 
             // Replace updated_at in ORDER BY with last_activity_at if we computed it
-            let order_clause_adjusted = if needs_activity_column {
-                order_clause.replace("updated_at", "last_activity_at")
-            } else {
-                order_clause.clone()
+            let order_clause_adjusted = match &cursor_sort {
+                Some(sort) => sort.order_by.clone(),
+                None if needs_activity_column => {
+                    order_clause.replace("updated_at", "last_activity_at")
+                }
+                None => order_clause.clone(),
+            };
+            let limit_clause_adjusted = match &cursor_read {
+                Some(cursor) => cursor.limit_clause.clone(),
+                None => limit_clause.clone(),
             };
 
             let sql = format!(
                 "SELECT {}
                  FROM task
                  {} {} {}",
-                select_cols, where_clause, order_clause_adjusted, limit_clause
+                select_cols, where_clause, order_clause_adjusted, limit_clause_adjusted
             );
             let count_sql = format!("SELECT COUNT(*) FROM task {}", where_clause);
             (sql, count_sql)
         };
 
         // Get paginated results
-        let mut query_builder = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()));
-        for value in &bind_values {
-            query_builder = query_builder.bind(value);
-        }
-
-        let rows = query_builder
-            .fetch_all(self.pool)
-            .await
-            .map_err(|e| DbError::Database {
-                message: e.to_string(),
-            })?;
+        let rows = fetch_task_rows(self.pool, &sql, &bind_values, &cursor_binds).await?;
 
         let items: Vec<Task> = rows
             .iter()
@@ -509,24 +809,20 @@ impl<'a> TaskRepository for SqliteTaskRepository<'a> {
             })
             .collect();
 
-        // Get total count
-        let mut count_query = sqlx::query_scalar(sqlx::AssertSqlSafe(count_sql.as_str()));
-        for value in &bind_values {
-            count_query = count_query.bind(value);
-        }
+        let total = fetch_task_total(self.pool, &count_sql, &bind_values, &cursor_binds).await?;
+        let cursor = response_cursor(&rows, cursor_sort.as_ref())?;
 
-        let total: i64 = count_query
-            .fetch_one(self.pool)
-            .await
-            .map_err(|e| DbError::Database {
-                message: e.to_string(),
-            })?;
+        let (limit, offset) = match &cursor_read {
+            Some(cursor) => (cursor.reported_limit, 0),
+            None => (query.page.limit, query.page.offset.unwrap_or(0)),
+        };
 
         Ok(ListResult {
             items,
-            total: total as usize,
-            limit: query.page.limit,
-            offset: query.page.offset.unwrap_or(0),
+            total,
+            limit,
+            offset,
+            cursor,
         })
     }
 
@@ -548,6 +844,7 @@ impl<'a> TaskRepository for SqliteTaskRepository<'a> {
                     total: 0,
                     limit: query.page.limit,
                     offset: query.page.offset.unwrap_or(0),
+                    cursor: None,
                 });
             }
         };
@@ -680,6 +977,7 @@ impl<'a> TaskRepository for SqliteTaskRepository<'a> {
             total,
             limit: query.page.limit,
             offset: query.page.offset.unwrap_or(0),
+            cursor: None,
         })
     }
 
@@ -1252,6 +1550,7 @@ impl<'a> TaskRepository for SqliteTaskRepository<'a> {
             total: total as usize,
             limit: Some(limit),
             offset,
+            cursor: None,
         })
     }
 }

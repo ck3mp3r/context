@@ -305,6 +305,8 @@ pub async fn list_tasks<D: Database, G: GitOps + Send + Sync, U: UpdateFlow>(
         status: query.status.clone(),
         tags: None,
         task_type: query.task_type.clone(),
+        after_cursor: None,
+        before_cursor: None,
     };
 
     // Use search if query provided, otherwise list; descriptions are opt-in

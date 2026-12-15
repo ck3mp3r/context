@@ -603,6 +603,8 @@ async fn test_type_task_returns_only_parents() {
         status: Some("done".to_string()),
         tags: None,
         task_type: Some("task".to_string()),
+        after_cursor: None,
+        before_cursor: None,
     };
 
     let result = tasks.list(Some(&query)).await.expect("List should succeed");
@@ -654,6 +656,8 @@ async fn test_type_subtask_returns_only_subtasks() {
         status: Some("done".to_string()),
         tags: None,
         task_type: Some("subtask".to_string()),
+        after_cursor: None,
+        before_cursor: None,
     };
 
     let result = tasks.list(Some(&query)).await.expect("List should succeed");
@@ -698,6 +702,8 @@ async fn test_type_omitted_returns_all() {
         status: Some("done".to_string()),
         tags: None,
         task_type: None,
+        after_cursor: None,
+        before_cursor: None,
     };
 
     let result = tasks.list(Some(&query)).await.expect("List should succeed");
@@ -745,6 +751,8 @@ async fn test_type_works_with_parent_id_filter() {
         status: Some("done".to_string()),
         tags: None,
         task_type: Some("subtask".to_string()),
+        after_cursor: None,
+        before_cursor: None,
     };
 
     let result = tasks.list(Some(&query)).await.expect("List should succeed");

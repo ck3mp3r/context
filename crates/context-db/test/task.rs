@@ -1,8 +1,8 @@
 use crate::SqliteDatabase;
 use crate::support::count_rows;
 use context_core::{
-    Database, HasTaskLists, HasTasks, PageSort, SortOrder, Task, TaskList, TaskListRepository,
-    TaskListStatus, TaskQuery, TaskRepository, TaskStatus, generate_entity_id,
+    Database, DbError, HasTaskLists, HasTasks, PageSort, SortOrder, Task, TaskList,
+    TaskListRepository, TaskListStatus, TaskQuery, TaskRepository, TaskStatus, generate_entity_id,
 };
 
 async fn setup_db() -> SqliteDatabase {
@@ -233,6 +233,8 @@ async fn parent_tasks_sorted_by_activity_include_subtask_updates() {
         status: None,
         tags: None,
         task_type: Some("task".to_string()), // Parent tasks only
+        after_cursor: None,
+        before_cursor: None,
     };
 
     let result = tasks.list(Some(&query)).await.expect("List should succeed");
@@ -1277,4 +1279,660 @@ async fn list_metadata_only_excludes_soft_deleted_tasks() {
     assert_eq!(result.items.len(), 1);
     assert_eq!(result.items[0].id, live.id);
     assert_eq!(result.items[0].description, None);
+}
+
+// =============================================================================
+// Cursor (keyset) pagination
+// =============================================================================
+
+fn cursor_query(list_id: &str, sort_by: &str, order: SortOrder) -> TaskQuery {
+    TaskQuery {
+        page: PageSort {
+            limit: None,
+            offset: None,
+            sort_by: Some(sort_by.to_string()),
+            sort_order: Some(order),
+        },
+        list_id: Some(list_id.to_string()),
+        ..Default::default()
+    }
+}
+
+fn task_ids(items: &[Task]) -> Vec<&str> {
+    items.iter().map(|task| task.id.as_str()).collect()
+}
+
+fn assert_validation<T: std::fmt::Debug>(result: Result<T, DbError>, label: &str) {
+    match result {
+        Err(DbError::Validation { .. }) => {}
+        other => panic!("{label}: expected DbError::Validation, got {other:?}"),
+    }
+}
+
+fn decode_cursor_text(cursor: &str) -> String {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(cursor)
+        .expect("Cursor should be url-safe base64 without padding");
+    String::from_utf8(bytes).expect("Cursor payload should be UTF-8")
+}
+
+fn decode_cursor_json(cursor: &str) -> serde_json::Value {
+    serde_json::from_str(&decode_cursor_text(cursor)).expect("Cursor payload should be JSON")
+}
+
+async fn setup_cursor_list(db: &SqliteDatabase, list_id: &str) {
+    db.task_lists()
+        .create(&make_task_list(list_id, "Cursor List"))
+        .await
+        .expect("Create task list should succeed");
+}
+
+/// Four tasks whose activity rises with their id: act00001 at 10:00 through
+/// act00004 at 13:00.
+async fn setup_activity_tasks(db: &SqliteDatabase, list_id: &str) {
+    for (index, id) in ["act00001", "act00002", "act00003", "act00004"]
+        .iter()
+        .enumerate()
+    {
+        let mut task = make_task(id, list_id, &format!("Task {index}"));
+        task.updated_at = Some(format!("2026-01-01 1{index}:00:00"));
+        db.tasks()
+            .create(&task)
+            .await
+            .expect("Create task should succeed");
+    }
+}
+
+async fn setup_priority_tasks(
+    db: &SqliteDatabase,
+    list_id: &str,
+    priorities: &[(&str, Option<i32>)],
+) {
+    for (id, priority) in priorities {
+        let mut task = make_task(id, list_id, &format!("Task {id}"));
+        task.priority = *priority;
+        db.tasks()
+            .create(&task)
+            .await
+            .expect("Create task should succeed");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cursor_after_activity_returns_rows_after_anchor() {
+    let db = setup_db().await;
+    let list_id = "curls001";
+    setup_cursor_list(&db, list_id).await;
+    setup_activity_tasks(&db, list_id).await;
+
+    let tasks = db.tasks();
+    let mut query = cursor_query(list_id, "updated_at", SortOrder::Desc);
+    query.page.limit = Some(2);
+
+    let first = tasks
+        .list(Some(&query))
+        .await
+        .expect("First page should succeed");
+    assert_eq!(task_ids(&first.items), vec!["act00004", "act00003"]);
+    let anchor = first.cursor.expect("A cursor read returns a cursor");
+
+    query.after_cursor = Some(anchor);
+    let second = tasks
+        .list(Some(&query))
+        .await
+        .expect("After-cursor page should succeed");
+    assert_eq!(task_ids(&second.items), vec!["act00002", "act00001"]);
+
+    query.after_cursor = second.cursor;
+    let third = tasks
+        .list(Some(&query))
+        .await
+        .expect("Final page should succeed");
+    assert!(third.items.is_empty(), "Past the end no rows are left");
+    assert_eq!(third.cursor, None, "An empty read has no cursor");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cursor_before_activity_returns_rows_through_anchor() {
+    let db = setup_db().await;
+    let list_id = "curls002";
+    setup_cursor_list(&db, list_id).await;
+    setup_activity_tasks(&db, list_id).await;
+
+    let tasks = db.tasks();
+    let mut query = cursor_query(list_id, "updated_at", SortOrder::Desc);
+    query.page.limit = Some(2);
+
+    let first = tasks
+        .list(Some(&query))
+        .await
+        .expect("First page should succeed");
+    assert_eq!(task_ids(&first.items), vec!["act00004", "act00003"]);
+    let anchor = first.cursor.expect("A cursor read returns a cursor");
+
+    query.page.limit = Some(1);
+    query.before_cursor = Some(anchor.clone());
+    let range = tasks
+        .list(Some(&query))
+        .await
+        .expect("Range read should succeed");
+
+    assert_eq!(task_ids(&range.items), vec!["act00004", "act00003"]);
+    assert_eq!(range.limit, None, "A range read ignores limit");
+    assert_eq!(range.offset, 0, "A range read ignores offset");
+    assert_eq!(
+        range.cursor,
+        Some(anchor),
+        "The anchor row is still in range, so it is the response cursor"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cursor_priority_after_skips_rows_at_or_before_anchor() {
+    let db = setup_db().await;
+    let list_id = "curlpr01";
+    setup_cursor_list(&db, list_id).await;
+    setup_priority_tasks(
+        &db,
+        list_id,
+        &[
+            ("pri00001", Some(1)),
+            ("pri00002", Some(2)),
+            ("pri00003", Some(2)),
+            ("pri00004", Some(3)),
+        ],
+    )
+    .await;
+
+    let tasks = db.tasks();
+    let mut query = cursor_query(list_id, "priority", SortOrder::Asc);
+    query.page.limit = Some(2);
+
+    let first = tasks
+        .list(Some(&query))
+        .await
+        .expect("First page should succeed");
+    assert_eq!(task_ids(&first.items), vec!["pri00001", "pri00002"]);
+
+    query.after_cursor = first.cursor;
+    let rest = tasks
+        .list(Some(&query))
+        .await
+        .expect("After-cursor page should succeed");
+
+    assert_eq!(
+        task_ids(&rest.items),
+        vec!["pri00003", "pri00004"],
+        "Same priority continues by id, then higher priorities follow"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cursor_priority_after_null_anchor_starts_at_null_rows() {
+    let db = setup_db().await;
+    let list_id = "curlpr02";
+    setup_cursor_list(&db, list_id).await;
+    setup_priority_tasks(
+        &db,
+        list_id,
+        &[
+            ("nul00001", None),
+            ("nul00002", None),
+            ("nul00003", Some(1)),
+            ("nul00004", Some(2)),
+        ],
+    )
+    .await;
+
+    let tasks = db.tasks();
+    let mut query = cursor_query(list_id, "priority", SortOrder::Asc);
+    query.page.limit = Some(1);
+
+    let first = tasks
+        .list(Some(&query))
+        .await
+        .expect("First page should succeed");
+    assert_eq!(task_ids(&first.items), vec!["nul00001"]);
+
+    let anchor = first.cursor.expect("A cursor read returns a cursor");
+    let payload = decode_cursor_json(&anchor);
+    assert_eq!(payload["m"], "p", "Priority cursors carry mode p");
+    assert_eq!(
+        payload["k"],
+        serde_json::Value::Null,
+        "A NULL priority encodes as null"
+    );
+
+    query.after_cursor = Some(anchor);
+    query.page.limit = Some(10);
+    let rest = tasks
+        .list(Some(&query))
+        .await
+        .expect("After-cursor page should succeed");
+
+    assert_eq!(
+        task_ids(&rest.items),
+        vec!["nul00002", "nul00003", "nul00004"],
+        "A NULL anchor continues through the NULL rows, then the non-NULL rows"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cursor_priority_before_includes_null_priority_rows() {
+    let db = setup_db().await;
+    let list_id = "curlpr03";
+    setup_cursor_list(&db, list_id).await;
+    setup_priority_tasks(
+        &db,
+        list_id,
+        &[
+            ("nul00001", None),
+            ("nul00002", None),
+            ("nul00003", Some(1)),
+            ("nul00004", Some(2)),
+        ],
+    )
+    .await;
+
+    let tasks = db.tasks();
+    let mut query = cursor_query(list_id, "priority", SortOrder::Asc);
+    query.page.limit = Some(3);
+
+    let first = tasks
+        .list(Some(&query))
+        .await
+        .expect("First page should succeed");
+    assert_eq!(
+        task_ids(&first.items),
+        vec!["nul00001", "nul00002", "nul00003"]
+    );
+
+    query.page.limit = Some(1);
+    query.before_cursor = first.cursor;
+    let range = tasks
+        .list(Some(&query))
+        .await
+        .expect("Range read should succeed");
+
+    assert_eq!(
+        task_ids(&range.items),
+        vec!["nul00001", "nul00002", "nul00003"],
+        "A non-NULL anchor includes every NULL row above it"
+    );
+    assert_eq!(range.limit, None, "A range read ignores limit");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cursor_priority_before_null_anchor_stays_in_null_rows() {
+    let db = setup_db().await;
+    let list_id = "curlpr04";
+    setup_cursor_list(&db, list_id).await;
+    setup_priority_tasks(
+        &db,
+        list_id,
+        &[
+            ("nul00001", None),
+            ("nul00002", None),
+            ("nul00003", Some(1)),
+            ("nul00004", Some(2)),
+        ],
+    )
+    .await;
+
+    let tasks = db.tasks();
+    let mut query = cursor_query(list_id, "priority", SortOrder::Asc);
+    query.page.limit = Some(2);
+
+    let first = tasks
+        .list(Some(&query))
+        .await
+        .expect("First page should succeed");
+    assert_eq!(task_ids(&first.items), vec!["nul00001", "nul00002"]);
+
+    query.before_cursor = first.cursor;
+    let range = tasks
+        .list(Some(&query))
+        .await
+        .expect("Range read should succeed");
+
+    assert_eq!(
+        task_ids(&range.items),
+        vec!["nul00001", "nul00002"],
+        "A NULL anchor covers only NULL rows with an id at or below it"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cursor_activity_key_uses_child_updates() {
+    let db = setup_db().await;
+    let list_id = "curlact1";
+    setup_cursor_list(&db, list_id).await;
+
+    let tasks = db.tasks();
+    let mut parent1 = make_task("par00001", list_id, "Parent 1");
+    parent1.created_at = Some("2026-01-01 10:00:00".to_string());
+    parent1.updated_at = Some("2026-01-01 10:00:00".to_string());
+    tasks.create(&parent1).await.expect("Create parent 1");
+
+    let mut parent2 = make_task("par00002", list_id, "Parent 2");
+    parent2.created_at = Some("2026-01-01 11:00:00".to_string());
+    parent2.updated_at = Some("2026-01-01 11:00:00".to_string());
+    tasks.create(&parent2).await.expect("Create parent 2");
+
+    let mut child = make_task("chi00001", list_id, "Child of parent 1");
+    child.parent_id = Some("par00001".to_string());
+    child.created_at = Some("2026-01-01 12:00:00".to_string());
+    child.updated_at = Some("2026-01-01 12:00:00".to_string());
+    tasks.create(&child).await.expect("Create child");
+
+    let mut query = cursor_query(list_id, "updated_at", SortOrder::Desc);
+    query.task_type = Some("task".to_string());
+    query.page.limit = Some(1);
+
+    let first = tasks
+        .list(Some(&query))
+        .await
+        .expect("First page should succeed");
+    assert_eq!(task_ids(&first.items), vec!["par00001"]);
+
+    let anchor = first.cursor.expect("A cursor read returns a cursor");
+    let payload = decode_cursor_json(&anchor);
+    assert_eq!(
+        payload["k"], "2026-01-01 12:00:00",
+        "The key is the parent's newest child update"
+    );
+
+    query.after_cursor = Some(anchor);
+    let rest = tasks
+        .list(Some(&query))
+        .await
+        .expect("After-cursor page should succeed");
+    assert_eq!(
+        task_ids(&rest.items),
+        vec!["par00002"],
+        "The WHERE compares against the same activity expression as ORDER BY"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cursor_mode_mismatch_is_rejected() {
+    let db = setup_db().await;
+    let list_id = "curlmm01";
+    setup_cursor_list(&db, list_id).await;
+    setup_priority_tasks(
+        &db,
+        list_id,
+        &[("mis00001", Some(1)), ("mis00002", Some(2))],
+    )
+    .await;
+
+    let tasks = db.tasks();
+    let mut priority_query = cursor_query(list_id, "priority", SortOrder::Asc);
+    priority_query.page.limit = Some(1);
+    let priority_page = tasks
+        .list(Some(&priority_query))
+        .await
+        .expect("Priority page should succeed");
+    let priority_cursor = priority_page
+        .cursor
+        .expect("Priority read returns a cursor");
+
+    let mut activity_query = cursor_query(list_id, "updated_at", SortOrder::Desc);
+    activity_query.after_cursor = Some(priority_cursor);
+    assert_validation(
+        tasks.list(Some(&activity_query)).await,
+        "priority cursor on an activity request",
+    );
+
+    let mut activity_query = cursor_query(list_id, "updated_at", SortOrder::Desc);
+    activity_query.page.limit = Some(1);
+    let activity_page = tasks
+        .list(Some(&activity_query))
+        .await
+        .expect("Activity page should succeed");
+    let activity_cursor = activity_page
+        .cursor
+        .expect("Activity read returns a cursor");
+
+    let mut priority_query = cursor_query(list_id, "priority", SortOrder::Asc);
+    priority_query.after_cursor = Some(activity_cursor);
+    assert_validation(
+        tasks.list(Some(&priority_query)).await,
+        "activity cursor on a priority request",
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cursor_that_does_not_decode_is_rejected() {
+    let db = setup_db().await;
+    let list_id = "curlbd01";
+    setup_cursor_list(&db, list_id).await;
+
+    let tasks = db.tasks();
+    let mut query = cursor_query(list_id, "updated_at", SortOrder::Desc);
+
+    query.after_cursor = Some("not-a-cursor".to_string());
+    assert_validation(tasks.list(Some(&query)).await, "garbage cursor");
+
+    let payload = serde_json::json!({"m": "x", "k": serde_json::Value::Null, "id": "aaaaaaaa"});
+    let encoded = {
+        use base64::Engine;
+        base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .encode(serde_json::to_vec(&payload).expect("Payload should serialize"))
+    };
+    query.after_cursor = Some(encoded);
+    assert_validation(tasks.list(Some(&query)).await, "unknown cursor mode");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cursor_after_with_offset_is_rejected() {
+    let db = setup_db().await;
+    let list_id = "curloft1";
+    setup_cursor_list(&db, list_id).await;
+    setup_activity_tasks(&db, list_id).await;
+
+    let tasks = db.tasks();
+    let mut query = cursor_query(list_id, "updated_at", SortOrder::Desc);
+    query.page.limit = Some(1);
+    let first = tasks
+        .list(Some(&query))
+        .await
+        .expect("First page should succeed");
+
+    query.after_cursor = first.cursor;
+    query.page.offset = Some(5);
+    assert_validation(
+        tasks.list(Some(&query)).await,
+        "after_cursor with a non-zero offset",
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cursor_with_tag_filter_is_rejected() {
+    let db = setup_db().await;
+    let list_id = "curltag1";
+    setup_cursor_list(&db, list_id).await;
+    setup_activity_tasks(&db, list_id).await;
+
+    let tasks = db.tasks();
+    let mut query = cursor_query(list_id, "updated_at", SortOrder::Desc);
+    query.page.limit = Some(1);
+    let first = tasks
+        .list(Some(&query))
+        .await
+        .expect("First page should succeed");
+
+    query.after_cursor = first.cursor;
+    query.tags = Some(vec!["rust".to_string()]);
+    assert_validation(tasks.list(Some(&query)).await, "cursor with a tag filter");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cursor_page_walk_covers_every_row_once() {
+    let db = setup_db().await;
+    let list_id = "curlwalk";
+    setup_cursor_list(&db, list_id).await;
+
+    let tasks = db.tasks();
+    let mut expected: Vec<String> = Vec::new();
+    for index in 0..30 {
+        let id = format!("walk{index:04}");
+        let mut task = make_task(&id, list_id, &format!("Walk {index}"));
+        task.updated_at = Some(format!("2026-02-01 00:{index:02}:00"));
+        tasks
+            .create(&task)
+            .await
+            .expect("Create task should succeed");
+        expected.push(id);
+    }
+    expected.reverse();
+
+    let mut collected: Vec<String> = Vec::new();
+    let mut after: Option<String> = None;
+    let mut reads = 0;
+
+    loop {
+        let mut query = cursor_query(list_id, "updated_at", SortOrder::Desc);
+        query.page.limit = Some(10);
+        query.after_cursor = after.clone();
+
+        let page = tasks
+            .list(Some(&query))
+            .await
+            .expect("Walk page should succeed");
+        reads += 1;
+        assert!(reads <= 5, "The walk must terminate within five reads");
+
+        if page.items.is_empty() {
+            assert_eq!(page.cursor, None, "The final read has no cursor");
+            break;
+        }
+
+        collected.extend(page.items.iter().map(|task| task.id.clone()));
+        after = page.cursor;
+        assert!(after.is_some(), "A non-empty page returns a cursor");
+    }
+
+    assert_eq!(collected, expected, "Every row exactly once, in sort order");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn list_without_cursor_keeps_offset_behavior() {
+    let db = setup_db().await;
+    let list_id = "curlnone";
+    setup_cursor_list(&db, list_id).await;
+
+    let tasks = db.tasks();
+    for index in 0..5 {
+        let mut task = make_task(&format!("off{index:05}"), list_id, &format!("Off {index}"));
+        task.updated_at = Some(format!("2026-03-01 00:{index:02}:00"));
+        tasks
+            .create(&task)
+            .await
+            .expect("Create task should succeed");
+    }
+
+    let mut query = cursor_query(list_id, "updated_at", SortOrder::Desc);
+    query.page.limit = Some(2);
+    query.page.offset = Some(1);
+
+    let page = tasks.list(Some(&query)).await.expect("List should succeed");
+
+    assert_eq!(page.items.len(), 2);
+    assert_eq!(page.total, 5);
+    assert_eq!(page.limit, Some(2));
+    assert_eq!(page.offset, 1);
+    let cursor = page
+        .cursor
+        .expect("A mintable sort returns the cursor of its last row");
+
+    let metadata = tasks
+        .list_metadata_only(Some(&query))
+        .await
+        .expect("list_metadata_only should succeed");
+
+    assert_eq!(task_ids(&metadata.items), task_ids(&page.items));
+    assert_eq!(metadata.total, page.total);
+    assert_eq!(metadata.limit, page.limit);
+    assert_eq!(metadata.offset, page.offset);
+    assert_eq!(metadata.cursor.as_deref(), Some(cursor.as_str()));
+
+    let mut next = cursor_query(list_id, "updated_at", SortOrder::Desc);
+    next.page.limit = Some(2);
+    next.after_cursor = Some(cursor);
+    let after = tasks.list(Some(&next)).await.expect("After-cursor read");
+    assert_eq!(
+        task_ids(&after.items),
+        vec!["off00001", "off00000"],
+        "A first-page cursor continues the walk"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn list_metadata_only_supports_cursor_reads() {
+    let db = setup_db().await;
+    let list_id = "curlmeta";
+    setup_cursor_list(&db, list_id).await;
+
+    let tasks = db.tasks();
+    for (index, id) in ["met00001", "met00002", "met00003"].iter().enumerate() {
+        let mut task = make_task(id, list_id, &format!("Meta {index}"));
+        task.updated_at = Some(format!("2026-04-01 1{index}:00:00"));
+        tasks
+            .create(&task)
+            .await
+            .expect("Create task should succeed");
+    }
+
+    let mut query = cursor_query(list_id, "updated_at", SortOrder::Desc);
+    query.page.limit = Some(2);
+
+    let first = tasks
+        .list_metadata_only(Some(&query))
+        .await
+        .expect("Metadata page should succeed");
+    assert_eq!(task_ids(&first.items), vec!["met00003", "met00002"]);
+    assert!(
+        first.items.iter().all(|task| task.description.is_none()),
+        "list_metadata_only omits descriptions"
+    );
+
+    query.after_cursor = first.cursor;
+    let rest = tasks
+        .list_metadata_only(Some(&query))
+        .await
+        .expect("Metadata after-cursor page should succeed");
+    assert_eq!(task_ids(&rest.items), vec!["met00001"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cursor_payload_matches_the_wire_contract() {
+    let db = setup_db().await;
+    let list_id = "curlwire";
+    setup_cursor_list(&db, list_id).await;
+
+    let tasks = db.tasks();
+    for (id, timestamp) in [
+        ("wir00001", "2026-01-01 10:00:00"),
+        ("wir00002", "2026-01-01 12:00:00"),
+    ] {
+        let mut task = make_task(id, list_id, "Wire task");
+        task.updated_at = Some(timestamp.to_string());
+        tasks
+            .create(&task)
+            .await
+            .expect("Create task should succeed");
+    }
+
+    let mut query = cursor_query(list_id, "updated_at", SortOrder::Desc);
+    query.page.limit = Some(1);
+    let page = tasks.list(Some(&query)).await.expect("Page should succeed");
+    let cursor = page.cursor.expect("A cursor read returns a cursor");
+
+    assert_eq!(
+        decode_cursor_text(&cursor),
+        r#"{"m":"u","k":"2026-01-01 12:00:00","id":"wir00002"}"#,
+        "The payload is JSON with m, k, id in that order"
+    );
 }

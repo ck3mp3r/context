@@ -208,6 +208,8 @@ impl<D: HasTasks + 'static> TaskTools<D> {
             parent_id: params.0.parent_id.clone(),
             tags: params.0.tags.clone(),
             task_type: params.0.task_type.clone(),
+            after_cursor: None,
+            before_cursor: None,
         };
 
         // If query is provided, perform FTS search

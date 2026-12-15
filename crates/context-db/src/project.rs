@@ -307,6 +307,7 @@ impl<'a> ProjectRepository for SqliteProjectRepository<'a> {
             total: total as usize,
             limit: query.page.limit,
             offset: query.page.offset.unwrap_or(0),
+            cursor: None,
         })
     }
 
@@ -592,6 +593,7 @@ impl<'a> ProjectRepository for SqliteProjectRepository<'a> {
                     total: 0,
                     limit: query.page.limit,
                     offset: query.page.offset.unwrap_or(0),
+                    cursor: None,
                 });
             }
         };
@@ -713,6 +715,7 @@ impl<'a> ProjectRepository for SqliteProjectRepository<'a> {
             total,
             limit: query.page.limit,
             offset: query.page.offset.unwrap_or(0),
+            cursor: None,
         })
     }
 }

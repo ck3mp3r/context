@@ -112,6 +112,11 @@ pub struct TaskQuery {
     /// Filter by task type: "task" (parent_id IS NULL) or "subtask" (parent_id IS NOT NULL).
     /// Omit to return both tasks and subtasks.
     pub task_type: Option<String>,
+    /// Keyset anchor: return the tasks strictly after this cursor in the result order.
+    pub after_cursor: Option<String>,
+    /// Keyset anchor: return the tasks from the top of the result order through this
+    /// cursor row, inclusive, without a limit.
+    pub before_cursor: Option<String>,
 }
 
 /// Query for Notes - pagination + tags/project filters.
@@ -152,6 +157,8 @@ pub struct ListResult<T> {
     pub limit: Option<usize>,
     /// Offset that was applied.
     pub offset: usize,
+    /// Cursor of the last returned item; only cursor-aware queries set it.
+    pub cursor: Option<String>,
 }
 
 /// 8-character hex ID type used for all entities.
