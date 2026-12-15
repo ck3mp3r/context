@@ -4669,6 +4669,142 @@ async fn scenario_kanban_column_stops_at_its_list_total(harness: Harness) {
 }
 
 #[test]
+fn kanban_refetch_keeps_loaded_pages() {
+    run_scenario(
+        "kanban refetch keeps loaded pages",
+        scenario_kanban_refetch_keeps_loaded_pages,
+    );
+}
+
+async fn scenario_kanban_refetch_keeps_loaded_pages(harness: Harness) {
+    let Harness {
+        page,
+        server,
+        socket,
+        origin,
+        ..
+    } = harness;
+
+    // Setup: a fresh boot, then the fixture project tab and its task list child.
+    clear_session(&page).await;
+    page.goto(&origin, None)
+        .await
+        .expect("the SPA origin should load for the refetch pins");
+    expect(page.locator("[data-page=\"projects\"]"))
+        .with_timeout(BOOT_TIMEOUT)
+        .to_be_visible()
+        .await
+        .expect("the Projects page should render before the refetch pins");
+    page.locator(format!("[data-project-card=\"{PROJECT_ID}\"]"))
+        .first()
+        .click(None)
+        .await
+        .expect("the project card should open its tab");
+    wait_for_container(&page, "the project tab open", |probe| {
+        probe.wrappers == 1 && probe.active_view == "project"
+    })
+    .await;
+    page.locator("[data-tab-active=\"true\"] [data-panel=\"task-lists\"]")
+        .click(None)
+        .await
+        .expect("the Task Lists pill should be clickable");
+    let task_list_card = page.locator(format!(
+        "[data-tab-active=\"true\"] [data-task-list-card=\"{TASK_LIST_ID}\"]",
+    ));
+    expect(task_list_card.clone())
+        .with_timeout(UI_TIMEOUT)
+        .to_be_visible()
+        .await
+        .expect("the task lists panel should list the fixture task list");
+    task_list_card
+        .click(None)
+        .await
+        .expect("the task list card should open its child tab");
+    wait_for_container(&page, "the task list tab open", |probe| {
+        probe.wrappers == 2 && probe.active_view == "task-list"
+    })
+    .await;
+
+    // === A task event keeps the pages the user loaded ===
+    //
+    // The paged column serves two pages, and the user scrolls to load both. A task announcement
+    // names no task list, so a task event refetches every column of the open board: one that
+    // reads only page 1 would drop the second page and re-derive the review column's grouping.
+    let tasks_path = format!("task-lists/{TASK_LIST_ID}/tasks");
+    let review_grouping = |probe: &KanbanColumnProbe| {
+        let mut groups: Vec<(String, String, Vec<String>)> = probe
+            .groups
+            .iter()
+            .map(|group| {
+                (
+                    group.parent.clone(),
+                    group.mini.clone(),
+                    sorted(&group.cards),
+                )
+            })
+            .collect();
+        groups.sort();
+        groups
+    };
+
+    let first_page = wait_for_kanban_column(&page, PAGED_COLUMN_LABEL, |probe| {
+        probe.present && probe.cards.len() == COLUMN_PAGE_SIZE
+    })
+    .await;
+    scroll_kanban_column_to_bottom(&page, PAGED_COLUMN_LABEL).await;
+    let loaded = wait_for_kanban_column(&page, PAGED_COLUMN_LABEL, |probe| {
+        probe.present && probe.cards.len() == PAGED_COLUMN_ROWS
+    })
+    .await;
+    assert_ne!(
+        loaded.cards, first_page.cards,
+        "the pin needs two pages loaded before the event: {loaded:?}"
+    );
+    let review_loaded = wait_for_kanban_column(&page, REVIEW_COLUMN_LABEL, |probe| {
+        probe.present && probe.groups.len() == 2
+    })
+    .await;
+    assert_eq!(
+        server.api_calls_containing(&tasks_path, "status=backlog"),
+        2,
+        "the column asks for one page per load-more, and the fixture serves two"
+    );
+    let review_calls = server.api_calls_containing(&tasks_path, "status=review");
+
+    // One task event refetches both columns: the paged one re-reads the rows both pages hold, and
+    // the review column re-reads its single page.
+    announce_task_update(&server, &socket, &tasks_path, "status=backlog", TASK_ID);
+    wait_for_api_calls_containing(&server, &tasks_path, "status=review", review_calls + 1);
+    settle_frame();
+
+    let after_event = wait_for_kanban_column(&page, PAGED_COLUMN_LABEL, |probe| {
+        probe.present && probe.cards.len() == PAGED_COLUMN_ROWS
+    })
+    .await;
+    assert_eq!(
+        after_event.cards, loaded.cards,
+        "the refetch re-reads the loaded range, so the column keeps the rows both pages showed: \
+         {after_event:?}"
+    );
+
+    let review_after = wait_for_kanban_column(&page, REVIEW_COLUMN_LABEL, |probe| {
+        probe.present && probe.groups.len() == 2
+    })
+    .await;
+    assert_eq!(
+        sorted(&review_after.cards),
+        sorted(&review_loaded.cards),
+        "the review column keeps every card it showed: {review_after:?}"
+    );
+    assert_eq!(
+        review_grouping(&review_after),
+        review_grouping(&review_loaded),
+        "each orphaned parent keeps its mini card and its subtasks across the refetch: \
+         {review_after:?}"
+    );
+}
+
+#[test]
 fn update_pill() {
     run_scenario("update pill", scenario_update_pill);
 }
@@ -5280,6 +5416,18 @@ fn wait_for_api_calls(server: &StaticServer, path: &str, count: usize) {
     }
 }
 
+/// Waits until the server has answered `count` requests for one API path carrying `needle`.
+fn wait_for_api_calls_containing(server: &StaticServer, path: &str, needle: &str, count: usize) {
+    let deadline = Instant::now() + UI_TIMEOUT;
+    while server.api_calls_containing(path, needle) < count {
+        assert!(
+            Instant::now() < deadline,
+            "the API never answered {count} request(s) for {path} carrying {needle}"
+        );
+        thread::sleep(Duration::from_millis(25));
+    }
+}
+
 /// Announces one update state change and resends it until the app answers with a status fetch.
 ///
 /// The stub owns a single socket and writes fire-and-forget: a frame handed to a socket the page
@@ -5304,6 +5452,40 @@ fn announce_update(server: &StaticServer, socket: &WebSocketStub, announced: &st
         attempts += 1;
         let retry = Instant::now() + ANNOUNCE_RETRY;
         while Instant::now() < retry && server.api_calls("update/status") < answered {
+            thread::sleep(Duration::from_millis(25));
+        }
+    }
+}
+
+/// Announces one task update and resends it until a column answers with a refetch of that path.
+///
+/// A frame handed to a socket the page has abandoned is lost with no error and no retry, so one
+/// announcement can leave a column without the refetch the pins expect. Re-announcing a task event
+/// is safe: a column holds no state about it beyond the fetch it triggers.
+fn announce_task_update(
+    server: &StaticServer,
+    socket: &WebSocketStub,
+    tasks_path: &str,
+    needle: &str,
+    task_id: &str,
+) {
+    let answered = server.api_calls_containing(tasks_path, needle) + 1;
+    let frame = format!("{{\"type\":\"TaskUpdated\",\"data\":{{\"task_id\":\"{task_id}\"}}}}");
+    let deadline = Instant::now() + UI_TIMEOUT;
+    let mut attempts = 0usize;
+    let mut unwritten = 0usize;
+    while server.api_calls_containing(tasks_path, needle) < answered {
+        assert!(
+            Instant::now() < deadline,
+            "no column refetched after {attempts} task announcement(s), and {unwritten} of them \
+             could not be written"
+        );
+        if socket.write_frame(&frame).is_err() {
+            unwritten += 1;
+        }
+        attempts += 1;
+        let retry = Instant::now() + ANNOUNCE_RETRY;
+        while Instant::now() < retry && server.api_calls_containing(tasks_path, needle) < answered {
             thread::sleep(Duration::from_millis(25));
         }
     }
@@ -6204,6 +6386,7 @@ fn record_by_path(path: &str, query: &str) -> Option<String> {
             status_filter(query),
             parent_filter(query),
             offset_filter(query),
+            limit_filter(query),
         ));
     }
     if path == format!("task-lists/{SECOND_TASK_LIST_ID}/stats") {
@@ -6338,13 +6521,13 @@ fn task_record() -> String {
 /// column render pass carries rows of both kinds. The backlog column answers two pages, so its
 /// load-more has a second page to stop at. A request that names a parent asks for that task's
 /// subtasks, and no fixture row holds any, so it answers an empty page.
-fn task_page(status: Option<&str>, parent_id: Option<&str>, offset: usize) -> String {
+fn task_page(status: Option<&str>, parent_id: Option<&str>, offset: usize, limit: usize) -> String {
     if parent_id.is_some() {
         return empty_page();
     }
     match status {
         Some("review") => review_column_page(),
-        Some("backlog") => paged_column_page(offset),
+        Some("backlog") => paged_column_page(offset, limit),
         _ => format!(
             "{{\"items\":[{}],\"total\":1,\"limit\":25,\"offset\":0}}",
             task_record()
@@ -6352,17 +6535,18 @@ fn task_page(status: Option<&str>, parent_id: Option<&str>, offset: usize) -> St
     }
 }
 
-/// The paged column's page: one full page of parent rows, then the rows that complete its total.
+/// The paged column's page: the rows the request's `limit` covers from `offset`, up to the rows
+/// that column's list query reports.
 ///
 /// The page total is the count the column's loaded pages can reach. The stats record counts two
 /// rows more, which is how the two totals come apart for a status whose subtasks render inside a
 /// parent card.
-fn paged_column_page(offset: usize) -> String {
+fn paged_column_page(offset: usize, limit: usize) -> String {
     let start = offset.min(PAGED_COLUMN_ROWS);
-    let end = (start + COLUMN_PAGE_SIZE).min(PAGED_COLUMN_ROWS);
+    let end = (start + limit).min(PAGED_COLUMN_ROWS);
     let items: Vec<String> = (start..end).map(paged_task_record).collect();
     format!(
-        "{{\"items\":[{}],\"total\":{PAGED_COLUMN_ROWS},\"limit\":{COLUMN_PAGE_SIZE},\"offset\":{offset}}}",
+        "{{\"items\":[{}],\"total\":{PAGED_COLUMN_ROWS},\"limit\":{limit},\"offset\":{offset}}}",
         items.join(",")
     )
 }
@@ -6468,6 +6652,15 @@ fn offset_filter(query: &str) -> usize {
         .find_map(|pair| pair.strip_prefix("offset="))
         .and_then(|offset| offset.parse().ok())
         .unwrap_or_default()
+}
+
+/// The `limit` a query string names, or the one page the column loads when it names none.
+fn limit_filter(query: &str) -> usize {
+    query
+        .split('&')
+        .find_map(|pair| pair.strip_prefix("limit="))
+        .and_then(|limit| limit.parse().ok())
+        .unwrap_or(COLUMN_PAGE_SIZE)
 }
 
 /// The fixture skill, so the project dashboard lists a card to open the skill detail surface.

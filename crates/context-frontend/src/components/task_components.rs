@@ -77,6 +77,9 @@ const KANBAN_STATUSES: [(&str, &str); 6] = [
     ("cancelled", "Cancelled"),
 ];
 
+/// The rows one page of a kanban column's list request carries, and the step its load-more takes.
+const KANBAN_PAGE_SIZE: usize = 25;
+
 /// Build the `grid-template-columns` value for one expanded column.
 fn kanban_grid_template(expanded: &str) -> String {
     KANBAN_STATUSES
@@ -84,6 +87,38 @@ fn kanban_grid_template(expanded: &str) -> String {
         .map(|(status, _)| if *status == expanded { "4fr" } else { "1fr" })
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+/// The rows one kanban column has loaded, and the writer that records the next page.
+///
+/// The board owns this value and not the column: a WebSocket task event refetches the board's
+/// stats, which rebuilds the board and with it every column. Keeping the loaded count above the
+/// rebuild lets a fresh column re-read the rows the user had loaded instead of collapsing back to
+/// its first page.
+#[derive(Clone, Copy)]
+pub struct KanbanLoadedRows {
+    offset: Signal<usize>,
+    record: Callback<usize>,
+}
+
+impl KanbanLoadedRows {
+    /// Bundle a column's loaded offset with the writer that records the next one.
+    pub fn new(offset: Signal<usize>, record: Callback<usize>) -> Self {
+        Self { offset, record }
+    }
+
+    /// The offset of the last page this column loaded.
+    ///
+    /// The read is untracked: a page load records a new offset, and a tracked read would re-run the
+    /// column's fetch effect for a page it already holds.
+    fn offset(&self) -> usize {
+        self.offset.get_untracked()
+    }
+
+    /// Records the offset of the page a load-more just appended.
+    fn record(&self, offset: usize) {
+        self.record.run(offset);
+    }
 }
 
 #[component]
@@ -94,9 +129,9 @@ pub fn KanbanColumn(
     total_count: usize,
     expanded: Signal<bool>,
     on_toggle: Callback<()>,
+    pages: KanbanLoadedRows,
 ) -> impl IntoView {
     let (tasks, set_tasks) = signal(Vec::<Task>::new());
-    let (offset, set_offset) = signal(0);
     let (loading, set_loading) = signal(false);
     // The total the column's own list query reports: the count its loaded pages can reach. It is
     // narrower than the stats-derived `total_count`, which also counts rows no page of this
@@ -158,15 +193,17 @@ pub fn KanbanColumn(
         _ => ("updated_at", "desc"),               // Fallback
     };
 
-    // Initial fetch + refetch on WebSocket updates
+    // Initial fetch + refetch on WebSocket updates. A refetch re-reads the range the user already
+    // loaded, so a task event anywhere in the database leaves the rows on screen where they are
+    // instead of collapsing the column back to its first page.
     Effect::new(move |_| {
         let _ = refetch_trigger.get(); // Track WebSocket refetch trigger
         let list_id = list_id_signal.get_value();
-        set_offset.set(0); // Reset offset on refetch
+        let loaded_rows = pages.offset() + KANBAN_PAGE_SIZE;
         spawn_local(async move {
             let result = tasks::list_for_task_list(
                 &list_id,
-                Some(25),
+                Some(loaded_rows),
                 Some(0),
                 Some(status),
                 Some(sort_field),
@@ -186,13 +223,12 @@ pub fn KanbanColumn(
     let load_more = move |_| {
         set_loading.set(true);
         let list_id = list_id_signal.get_value();
-        let current_offset = offset.get();
-        let new_offset = current_offset + 25;
+        let new_offset = pages.offset() + KANBAN_PAGE_SIZE;
 
         spawn_local(async move {
             let result = tasks::list_for_task_list(
                 &list_id,
-                Some(25),
+                Some(KANBAN_PAGE_SIZE),
                 Some(new_offset),
                 Some(status),
                 Some(sort_field),
@@ -204,7 +240,7 @@ pub fn KanbanColumn(
             if let Ok(paginated) = result {
                 set_list_total.set(paginated.total);
                 set_tasks.update(|t| t.extend(paginated.items));
-                set_offset.set(new_offset);
+                pages.record(new_offset);
             }
             set_loading.set(false);
         });
@@ -1327,6 +1363,11 @@ pub fn TaskListContent(task_list: Signal<TaskList>) -> impl IntoView {
     // At most one kanban column is expanded at a time
     let expanded_status = RwSignal::new(None::<&'static str>);
 
+    // The rows each kanban column has loaded, keyed by status. A WebSocket task event refetches
+    // the stats below, which rebuilds this board; the counts sit here, above the rebuild, so a
+    // rebuilt column keeps the pages the user loaded.
+    let loaded_rows = RwSignal::new(std::collections::HashMap::<&'static str, usize>::new());
+
     // Inline custom property that drives the expanded grid template
     let board_style = move || match expanded_status.get() {
         Some(status) => format!("--kanban-grid-cols: {}", kanban_grid_template(status)),
@@ -1455,6 +1496,19 @@ pub fn TaskListContent(task_list: Signal<TaskList>) -> impl IntoView {
                                                 });
                                             });
 
+                                            let pages = KanbanLoadedRows::new(
+                                                Signal::derive(move || {
+                                                    loaded_rows.with(|rows| {
+                                                        rows.get(status).copied().unwrap_or_default()
+                                                    })
+                                                }),
+                                                Callback::new(move |offset: usize| {
+                                                    loaded_rows.update(|rows| {
+                                                        rows.insert(status, offset);
+                                                    });
+                                                }),
+                                            );
+
                                             view! {
                                                 <KanbanColumn
                                                     status=status
@@ -1463,6 +1517,7 @@ pub fn TaskListContent(task_list: Signal<TaskList>) -> impl IntoView {
                                                     total_count=total
                                                     expanded=is_expanded
                                                     on_toggle=on_toggle
+                                                    pages=pages
                                                 />
                                             }
                                         })
