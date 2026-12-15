@@ -842,6 +842,15 @@ impl<'a> TaskRepository for SqliteTaskRepository<'a> {
         let default_query = TaskQuery::default();
         let query = query.unwrap_or(&default_query);
 
+        // Cursor reads are keyset reads over the plain branch, so a search cannot
+        // honour one. Reject the combination here, next to the cursor layer, so the
+        // rules cannot drift from `list`.
+        if query.after_cursor.is_some() || query.before_cursor.is_some() {
+            return Err(DbError::Validation {
+                message: "Cursor reads do not support search".to_string(),
+            });
+        }
+
         // Sanitize FTS5 search query to prevent syntax errors
         let fts_query = match super::helpers::sanitize_fts5_query(search_term) {
             Some(q) => q,

@@ -10,6 +10,7 @@ use axum::{
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use tower::ServiceExt;
+use utoipa::OpenApi;
 
 use crate::api::{AppState, routes};
 use context_core::Database;
@@ -559,5 +560,317 @@ async fn get_task_still_returns_description() {
     assert_eq!(
         body["description"],
         "A detailed specification that single-entity responses keep"
+    );
+}
+
+// =============================================================================
+// Cursor pagination
+// =============================================================================
+
+/// Create a project and a task list; return the task list ID.
+async fn create_empty_list(app: &axum::Router) -> String {
+    let project = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/projects")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    serde_json::to_vec(&json!({"title": "Cursor Project"})).unwrap(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let project_id = json_body(project).await["id"].as_str().unwrap().to_string();
+
+    let list = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/task-lists")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    serde_json::to_vec(&json!({
+                        "title": "Cursor List",
+                        "project_id": project_id
+                    }))
+                    .unwrap(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    json_body(list).await["id"].as_str().unwrap().to_string()
+}
+
+/// Create one task in a list; return the task ID.
+async fn create_list_task(app: &axum::Router, list_id: &str, title: &str) -> String {
+    let task = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/api/v1/task-lists/{}/tasks", list_id))
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    serde_json::to_vec(&json!({ "title": title })).unwrap(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    json_body(task).await["id"].as_str().unwrap().to_string()
+}
+
+/// Seed `count` tasks into a fresh list; return the task list ID.
+async fn seed_tasks(app: &axum::Router, count: usize) -> String {
+    let list_id = create_empty_list(app).await;
+    for index in 0..count {
+        create_list_task(app, &list_id, &format!("Cursor Task {index}")).await;
+    }
+    list_id
+}
+
+/// GET the task list endpoint and return the body, asserting HTTP 200.
+async fn list_ok(app: &axum::Router, list_id: &str, query: &str) -> Value {
+    let uri = if query.is_empty() {
+        format!("/api/v1/task-lists/{}/tasks", list_id)
+    } else {
+        format!("/api/v1/task-lists/{}/tasks?{}", list_id, query)
+    };
+    let response = app
+        .clone()
+        .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK, "list failed: {query}");
+    json_body(response).await
+}
+
+/// Item ids of a list body, in response order.
+fn item_ids(body: &Value) -> Vec<String> {
+    body["items"]
+        .as_array()
+        .expect("items must be an array")
+        .iter()
+        .map(|item| {
+            item["id"]
+                .as_str()
+                .expect("every item carries an id")
+                .to_string()
+        })
+        .collect()
+}
+
+/// Cursor of a list body, asserting the field holds a string.
+fn body_cursor(body: &Value) -> String {
+    body["cursor"]
+        .as_str()
+        .expect("the page must report a cursor")
+        .to_string()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn list_tasks_before_cursor_returns_range_through_anchor() {
+    let app = test_app().await;
+    let list_id = seed_tasks(&app, 6).await;
+
+    let head = list_ok(&app, &list_id, "limit=3&sort=updated_at&order=desc").await;
+    let anchor = body_cursor(&head);
+
+    let range = list_ok(
+        &app,
+        &list_id,
+        &format!("before_cursor={}&sort=updated_at&order=desc", anchor),
+    )
+    .await;
+
+    assert_eq!(
+        item_ids(&range),
+        item_ids(&head),
+        "a range read spans the top of the order through the anchor"
+    );
+    assert_eq!(
+        range["cursor"], head["cursor"],
+        "the range read's last row is still the anchor"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn list_tasks_after_cursor_returns_rows_after_anchor() {
+    let app = test_app().await;
+    let list_id = seed_tasks(&app, 6).await;
+
+    let full = list_ok(&app, &list_id, "limit=100&sort=updated_at&order=desc").await;
+    let head = list_ok(&app, &list_id, "limit=3&sort=updated_at&order=desc").await;
+
+    let after = list_ok(
+        &app,
+        &list_id,
+        &format!(
+            "after_cursor={}&limit=3&sort=updated_at&order=desc",
+            body_cursor(&head)
+        ),
+    )
+    .await;
+
+    assert_eq!(
+        item_ids(&after),
+        item_ids(&full)[3..6].to_vec(),
+        "a continuation read starts strictly after the anchor and applies the limit"
+    );
+    assert!(
+        !body_cursor(&after).is_empty(),
+        "a continuation page reports the cursor of its last row"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn list_tasks_after_cursor_walk_covers_every_row_once() {
+    let app = test_app().await;
+    let list_id = seed_tasks(&app, 30).await;
+
+    let expected = item_ids(&list_ok(&app, &list_id, "limit=100&sort=updated_at&order=desc").await);
+    assert_eq!(expected.len(), 30, "the list seeds 30 tasks");
+
+    let mut walked: Vec<String> = Vec::new();
+    let mut cursor: Option<String> = None;
+
+    loop {
+        let query = match &cursor {
+            Some(anchor) => format!(
+                "after_cursor={}&limit=10&sort=updated_at&order=desc",
+                anchor
+            ),
+            None => "limit=10&sort=updated_at&order=desc".to_string(),
+        };
+        let page = list_ok(&app, &list_id, &query).await;
+        let ids = item_ids(&page);
+        if ids.is_empty() {
+            assert!(page["cursor"].is_null(), "an empty page reports no cursor");
+            break;
+        }
+        walked.extend(ids);
+        cursor = Some(body_cursor(&page));
+    }
+
+    assert_eq!(walked, expected, "the walk visits every row in sort order");
+    let mut unique = walked.clone();
+    unique.sort_unstable();
+    unique.dedup();
+    assert_eq!(unique.len(), 30, "no row is served twice");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn list_tasks_undecodable_cursor_returns_500() {
+    let app = test_app().await;
+    let list_id = seed_tasks(&app, 2).await;
+
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!(
+                    "/api/v1/task-lists/{}/tasks?after_cursor=bogus&sort=updated_at&order=desc",
+                    list_id
+                ))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    let body = json_body(response).await;
+    let error = body["error"]
+        .as_str()
+        .expect("an ErrorResponse carries an error string")
+        .to_lowercase();
+    assert!(
+        error.contains("cursor"),
+        "the error names the cursor, got: {error}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn list_tasks_cursor_with_search_returns_500() {
+    let app = test_app().await;
+    let list_id = seed_tasks(&app, 2).await;
+
+    let head = list_ok(&app, &list_id, "limit=1&sort=updated_at&order=desc").await;
+    let anchor = body_cursor(&head);
+
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!(
+                    "/api/v1/task-lists/{}/tasks?q=cursor&after_cursor={}&sort=updated_at&order=desc",
+                    list_id, anchor
+                ))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    let body = json_body(response).await;
+    let error = body["error"]
+        .as_str()
+        .expect("an ErrorResponse carries an error string")
+        .to_lowercase();
+    assert!(
+        error.contains("search"),
+        "the error names the unsupported combination, got: {error}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn list_tasks_without_cursor_reports_null_cursor() {
+    let app = test_app().await;
+    let list_id = seed_tasks(&app, 2).await;
+
+    let body = list_ok(&app, &list_id, "").await;
+
+    assert_eq!(body["total"], 2);
+    assert_eq!(body["limit"], 50);
+    assert_eq!(body["offset"], 0);
+    assert_eq!(item_ids(&body).len(), 2);
+    assert!(
+        body["cursor"].is_null(),
+        "an offset read reports no cursor, got: {}",
+        body["cursor"]
+    );
+}
+
+#[test]
+fn openapi_doc_declares_the_cursor_params_and_nullable_cursor() {
+    let doc = serde_json::to_value(routes::ApiDoc::openapi()).expect("OpenAPI doc serializes");
+
+    let params = doc["paths"]["/api/v1/task-lists/{list_id}/tasks"]["get"]["parameters"]
+        .as_array()
+        .expect("the list path declares its parameters")
+        .iter()
+        .filter_map(|param| param["name"].as_str())
+        .collect::<Vec<_>>();
+    for name in ["after_cursor", "before_cursor"] {
+        assert!(
+            params.contains(&name),
+            "the list path must declare {name}, got: {params:?}"
+        );
+    }
+
+    let cursor = &doc["components"]["schemas"]["PaginatedTasks"]["properties"]["cursor"];
+    let nullable = cursor["nullable"] == true
+        || cursor["type"]
+            .as_array()
+            .is_some_and(|types| types.iter().any(|kind| kind == "null"));
+    assert!(
+        nullable,
+        "PaginatedTasks.cursor must be nullable, got: {cursor}"
     );
 }

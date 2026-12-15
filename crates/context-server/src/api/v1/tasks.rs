@@ -255,6 +255,15 @@ pub struct ListTasksQuery {
     /// Include task description in the response (default: false for lighter list responses)
     #[param(example = false)]
     pub include_description: Option<bool>,
+    /// Keyset continuation: cursor of the last row already held. Returns the rows
+    /// strictly after the anchor in the result order, with `limit` applied.
+    #[param(example = "eyJtIjoidSIsImsiOiIyMDI2LTAxLTAxIDAxOjIzOjAwIiwiaWQiOiJhMWIyYzNkNCJ9")]
+    pub after_cursor: Option<String>,
+    /// Range read: cursor of the loaded range's last row. Returns every row from
+    /// the top of the result order through the anchor row, inclusive; `limit` and
+    /// `offset` are ignored.
+    #[param(example = "eyJtIjoicCIsImsiOjIsImlkIjoiYTFiMmMzZDQifQ")]
+    pub before_cursor: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -263,6 +272,8 @@ pub struct PaginatedTasks {
     pub total: usize,
     pub limit: usize,
     pub offset: usize,
+    /// Cursor of the last returned item; null when the query returned no rows.
+    pub cursor: Option<String>,
 }
 
 // =============================================================================
@@ -305,8 +316,8 @@ pub async fn list_tasks<D: Database, G: GitOps + Send + Sync, U: UpdateFlow>(
         status: query.status.clone(),
         tags: None,
         task_type: query.task_type.clone(),
-        after_cursor: None,
-        before_cursor: None,
+        after_cursor: query.after_cursor.clone(),
+        before_cursor: query.before_cursor.clone(),
     };
 
     // Use search if query provided, otherwise list; descriptions are opt-in
@@ -340,6 +351,7 @@ pub async fn list_tasks<D: Database, G: GitOps + Send + Sync, U: UpdateFlow>(
         total: result.total,
         limit: result.limit.unwrap_or(50),
         offset: result.offset,
+        cursor: result.cursor,
     }))
 }
 
