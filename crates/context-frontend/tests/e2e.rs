@@ -4526,7 +4526,7 @@ async fn scenario_kanban_orphan_groups(harness: Harness) {
     );
     assert_eq!(
         sorted(&first_run[0].cards),
-        sorted(&[ORPHAN_A_FIRST_ID, ORPHAN_A_LAST_ID]),
+        sorted([ORPHAN_A_FIRST_ID, ORPHAN_A_LAST_ID]),
         "the group holds every subtask that names the parent, and no other: {column:?}"
     );
 
