@@ -346,6 +346,7 @@ impl<'a> SkillRepository for SqliteSkillRepository<'a> {
             total: total as usize,
             limit: query.page.limit,
             offset: query.page.offset.unwrap_or(0),
+            cursor: None,
         })
     }
 
@@ -452,6 +453,7 @@ impl<'a> SkillRepository for SqliteSkillRepository<'a> {
             total: total as usize,
             limit: query.page.limit,
             offset: query.page.offset.unwrap_or(0),
+            cursor: None,
         })
     }
 
@@ -697,6 +699,7 @@ impl<'a> SkillRepository for SqliteSkillRepository<'a> {
             total,
             limit: query.page.limit,
             offset: query.page.offset.unwrap_or(0),
+            cursor: None,
         })
     }
 

@@ -299,6 +299,7 @@ pub async fn list_notes<D: Database, G: GitOps + Send + Sync, U: UpdateFlow>(
                 total: 0,
                 limit: query.limit,
                 offset: query.offset.unwrap_or(0),
+                cursor: None,
             }
         } else {
             state

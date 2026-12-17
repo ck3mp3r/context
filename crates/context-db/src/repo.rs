@@ -315,6 +315,7 @@ impl<'a> RepoRepository for SqliteRepoRepository<'a> {
             total: total as usize,
             limit: query.page.limit,
             offset: query.page.offset.unwrap_or(0),
+            cursor: None,
         })
     }
 

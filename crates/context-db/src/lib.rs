@@ -12,6 +12,7 @@ mod repo;
 mod skill;
 mod sync;
 mod task;
+mod task_cursor;
 mod task_list;
 mod transition_log;
 
