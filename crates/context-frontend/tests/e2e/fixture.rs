@@ -56,6 +56,14 @@ pub(crate) const WS_PATH: &str = "/dev/ws";
 /// task detail surface.
 pub(crate) const TASK_ID: &str = "e2e00006";
 
+/// The one external reference the fixture task's detail record carries, so the metadata band has a
+/// reference link to show.
+pub(crate) const DETAIL_REF: &str = "ck3mp3r/context#42";
+
+/// How many paragraphs the fixture task's detail description carries, so it overflows the pane's
+/// scroll area and a scroll pin has somewhere to scroll to.
+pub(crate) const DETAIL_PARAGRAPHS: usize = 40;
+
 /// The skill the stubbed API serves, so a skill card exists to open the skill detail surface.
 pub(crate) const SKILL_ID: &str = "e2e00005";
 

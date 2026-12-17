@@ -7,12 +7,12 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde::Deserialize;
 
 use crate::fixture::{
-    API_PREFIX, COLUMN_PAGE_SIZE, INLINE_COLUMN_ROWS, INLINE_FIRST_ID, INLINE_PARENT_ID,
-    INLINE_SECOND_ID, LINKED_REPO_ID, LINKED_REPO_REMOTE, NOTE_ID, NOTE_PARENT_PROJECT_ID,
-    NOTE_PARENT_PROJECT_TITLE, NOTE_TITLE, ORPHAN_A_FIRST_ID, ORPHAN_A_LAST_ID, ORPHAN_B_ID,
-    ORPHAN_PARENT_A_ID, ORPHAN_PARENT_B_ID, PAGED_COLUMN_PRIORITY, PAGED_COLUMN_ROWS,
-    PAGED_COLUMN_STATS, PARENTLESS_NOTE_ID, PARENTLESS_NOTE_TITLE, PROJECT_ID, PROJECT_TITLE,
-    REPO_ID, REPO_REMOTE, REVIEW_PARENT_ID, SECOND_PROJECT_ID, SECOND_PROJECT_TITLE,
+    API_PREFIX, COLUMN_PAGE_SIZE, DETAIL_PARAGRAPHS, DETAIL_REF, INLINE_COLUMN_ROWS,
+    INLINE_FIRST_ID, INLINE_PARENT_ID, INLINE_SECOND_ID, LINKED_REPO_ID, LINKED_REPO_REMOTE,
+    NOTE_ID, NOTE_PARENT_PROJECT_ID, NOTE_PARENT_PROJECT_TITLE, NOTE_TITLE, ORPHAN_A_FIRST_ID,
+    ORPHAN_A_LAST_ID, ORPHAN_B_ID, ORPHAN_PARENT_A_ID, ORPHAN_PARENT_B_ID, PAGED_COLUMN_PRIORITY,
+    PAGED_COLUMN_ROWS, PAGED_COLUMN_STATS, PARENTLESS_NOTE_ID, PARENTLESS_NOTE_TITLE, PROJECT_ID,
+    PROJECT_TITLE, REPO_ID, REPO_REMOTE, REVIEW_PARENT_ID, SECOND_PROJECT_ID, SECOND_PROJECT_TITLE,
     SECOND_TASK_LIST_ID, SECOND_TASK_LIST_TITLE, SKILL_ID, SUBNOTE_ID, SUBNOTE_TITLE, TASK_ID,
     TASK_LIST_ID, TASK_LIST_TITLE, WINDOW_COLUMN_ROWS,
 };
@@ -100,7 +100,7 @@ pub(crate) fn record_by_path(path: &str, query: &str) -> Option<String> {
         return Some(empty_page());
     }
     if path == format!("tasks/{TASK_ID}") {
-        return Some(task_record());
+        return Some(task_detail_record());
     }
     if let Some(body) = column_row_by_path(path) {
         return Some(body);
@@ -213,6 +213,21 @@ pub(crate) fn empty_task_stats_record(task_list_id: &str) -> String {
 pub(crate) fn task_record() -> String {
     format!(
         "{{\"id\":\"{TASK_ID}\",\"list_id\":\"{TASK_LIST_ID}\",\"parent_id\":null,\"title\":\"E2E Fixture Task\",\"description\":\"Fixture task served by the e2e harness.\",\"status\":\"todo\",\"priority\":3,\"tags\":[\"e2e\"],\"external_refs\":[],\"created_at\":\"2026-01-01 00:00:00\",\"updated_at\":\"2026-01-01 00:00:00\"}}"
+    )
+}
+
+/// The `tasks/<id>` answer for the fixture task: every metadata field it can carry, and a
+/// description long enough to overflow the detail pane's scroll area.
+///
+/// The list page keeps the short `task_record`, so a card above the detail surface keeps the height
+/// it had; only the pane reads this record.
+pub(crate) fn task_detail_record() -> String {
+    let description = (1..=DETAIL_PARAGRAPHS)
+        .map(|index| format!("Paragraph {index} of the fixture task's description."))
+        .collect::<Vec<_>>()
+        .join("\\n\\n");
+    format!(
+        "{{\"id\":\"{TASK_ID}\",\"list_id\":\"{TASK_LIST_ID}\",\"parent_id\":null,\"title\":\"E2E Fixture Task\",\"description\":\"{description}\",\"status\":\"todo\",\"priority\":3,\"tags\":[\"e2e\"],\"external_refs\":[\"{DETAIL_REF}\"],\"created_at\":\"2026-01-01 00:00:00\",\"updated_at\":\"2026-01-01 00:00:00\"}}"
     )
 }
 

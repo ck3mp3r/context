@@ -192,7 +192,8 @@ pub(crate) const KANBAN_BOARD_PROBE: &str = r#"() => {
     return { present: true, grid: board.style.getPropertyValue('--kanban-grid-cols').trim(), columns: columns };
 }"#;
 
-/// Reads the open task detail surface: how many paint, and the task its left pane marks selected.
+/// Reads the open task detail surface: how many paint, the task its left pane marks selected, and
+/// the pane's three sections with the geometry that tells pins from scrolling.
 ///
 /// A closed surface is `display: none`, and its panes keep the last selection they rendered, so the
 /// selected id is read only while a surface paints.
@@ -201,11 +202,44 @@ pub(crate) const TASK_DIALOG_PROBE: &str = r#"() => {
     const open = surfaces.filter((surface) => getComputedStyle(surface).display !== 'none');
     const shown = open[0];
     const selection = shown ? shown.querySelector('[data-task-id][data-selected="true"]') : null;
+    const section = (name) => (shown ? shown.querySelector(`[data-task-detail-section="${name}"]`) : null);
+    const pane = shown ? shown.querySelector('[data-task-detail-pane]') : null;
+    const banner = section('banner');
+    const band = section('band');
+    const scroller = shown ? shown.querySelector('[data-task-detail-scroller]') : null;
+    const tokens = (root, attribute) => root
+        ? Array.from(root.querySelectorAll(`[${attribute}]`)).map((node) => node.getAttribute(attribute) || '')
+        : [];
+    const rect = (node, edge) => (node ? node.getBoundingClientRect()[edge] : 0);
     return {
         surfaces: surfaces.length,
         open: open.length,
         selected: selection ? selection.getAttribute('data-task-id') || '' : '',
+        pane: pane !== null,
+        band: band !== null,
+        sections: tokens(shown, 'data-task-detail-section'),
+        band_fields: tokens(band, 'data-task-detail-field'),
+        banner_status: banner ? banner.querySelectorAll('[data-task-detail-status]').length : 0,
+        banner_priority: banner ? banner.querySelectorAll('[data-task-detail-field="priority"]').length : 0,
+        band_priority: band ? band.querySelectorAll('[data-task-detail-field="priority"]').length : 0,
+        pane_top: rect(pane, 'top'),
+        pane_bottom: rect(pane, 'bottom'),
+        band_top: rect(band, 'top'),
+        band_bottom: rect(band, 'bottom'),
+        scrolled: scroller ? scroller.scrollTop : 0,
+        scroll_range: scroller ? scroller.scrollHeight - scroller.clientHeight : 0,
     };
+}"#;
+
+/// Pulls the description of the open task detail pane to the bottom of its scroll area, and reports
+/// how far it scrolled.
+pub(crate) const SCROLL_TASK_DESCRIPTION: &str = r#"() => {
+    const surfaces = Array.from(document.querySelectorAll('[data-surface="task-detail"]'));
+    const shown = surfaces.find((surface) => getComputedStyle(surface).display !== 'none');
+    const scroller = shown ? shown.querySelector('[data-task-detail-scroller]') : null;
+    if (!scroller) return 0;
+    scroller.scrollTop = scroller.scrollHeight;
+    return scroller.scrollTop;
 }"#;
 
 /// The kanban column state [`KANBAN_COLUMN_PROBE`] returns.
@@ -259,6 +293,19 @@ pub(crate) struct TaskDialogProbe {
     pub(crate) surfaces: usize,
     pub(crate) open: usize,
     pub(crate) selected: String,
+    pub(crate) pane: bool,
+    pub(crate) band: bool,
+    pub(crate) sections: Vec<String>,
+    pub(crate) band_fields: Vec<String>,
+    pub(crate) banner_status: usize,
+    pub(crate) banner_priority: usize,
+    pub(crate) band_priority: usize,
+    pub(crate) pane_top: f64,
+    pub(crate) pane_bottom: f64,
+    pub(crate) band_top: f64,
+    pub(crate) band_bottom: f64,
+    pub(crate) scrolled: f64,
+    pub(crate) scroll_range: f64,
 }
 
 /// The routed-area state [`ROUTES_PROBE`] returns.

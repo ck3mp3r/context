@@ -33,6 +33,7 @@ mod scenario_kanban_refresh;
 mod scenario_session;
 mod scenario_strip;
 mod scenario_surfaces;
+mod scenario_task_detail;
 mod scenario_update;
 mod static_server;
 mod stub_data;
