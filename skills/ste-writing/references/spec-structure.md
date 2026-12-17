@@ -10,7 +10,7 @@ A task has two fields the agent reads: `title` and `description`. A note has `ti
 
 **Task `title`**: 3-7 words. The action and the result. No filler words ("fix", "implement", "add" are acceptable; "task for", "work on", "handle" are not). The title is the summary the agent reads first and what appears in task lists.
 
-**Task `description`**: The complete spec. The OBJECTIVE, CONTEXT, FILES, PATTERNS, SCOPE, CRITERIA, and VERIFICATION sections (structure below). Nothing is omitted, nothing is referenced externally. The description is self-contained.
+**Task `description`**: The complete spec. The TL;DR, OBJECTIVE, CONTEXT, FILES, PATTERNS, SCOPE, CRITERIA, and VERIFICATION sections (structure below). Nothing is omitted, nothing is referenced externally. The description is self-contained.
 
 **Research note**: Findings from the spec author's research. File paths discovered, function behavior observed, root causes traced, patterns identified, codebase structure mapped, relevant snippets, links to external docs. The note is the raw material. Tag it with the project and reference it from the task description CONTEXT with the note ID. The note is not read by the developer agent — the spec author reads it and distills the findings into the task description.
 
@@ -23,6 +23,9 @@ A task has two fields the agent reads: `title` and `description`. A note has `ti
 Put this in the task `description` field. Every section is mandatory unless marked optional. Feature tasks and bugfix tasks share the same sections but differ in CRITERIA and VERIFICATION content (see [ears.md](ears.md)).
 
 ```markdown
+## TL;DR
+One sentence: the change and its outcome. Max 20 words. A reader who stops here still knows what the task does.
+
 ## OBJECTIVE
 One sentence: what the task accomplishes and why. Max 20 words. Name the actor, the action, and the result.
 
@@ -30,14 +33,25 @@ One sentence: what the task accomplishes and why. Max 20 words. Name the actor, 
 Facts the agent needs. Do not make the agent discover these.
 - What the current code does: relevant functions, their behavior, with file:line references
 - Why the change is needed: for bugs, the root cause (what input or state triggers the defect, what code path produces the wrong result, why); for features, the user or system need
+- Each code change in this task: one fenced before-and-after block (rule 7). The block sits with the bug or feature description it proves.
 - Constraints: performance thresholds, compatibility requirements, API contracts that must not break, data formats that must remain stable
 - Dependencies on other tasks (if any), with task IDs and what the dependency is
 
 ## FILES
-Exact file paths the agent will read or modify. For each file: the path, the line number, what is at that location, and what about it changes (or stays the same for regression targets).
-- src/api/v1/tasks.rs:42 — REST create_task handler; validates title and calls repo; add empty-title validation before repo call
-- test/api/v1/tasks.rs — unit tests for the task handlers in the crate-root test/ tree; add a test for empty-title rejection
-- src/db/sqlite/task.rs:118 — TaskRepository::create; inserts row; no changes, must continue to accept non-empty titles
+The files the agent will read or modify, as a table. Three columns:
+
+| File | Symbol/region | What changes |
+|------|---------------|--------------|
+| src/api/v1/tasks.rs | create_task handler | Add empty-title validation before the repo call |
+| test/api/v1/tasks.rs | mod task_test | Add a test for empty-title rejection |
+| src/db/sqlite/task.rs | TaskRepository::create | No changes; must keep accepting non-empty titles |
+
+Column meanings:
+- File: the exact path from the repo root. No abbreviations.
+- Symbol/region: the function, type, impl block, or section the change touches. Use the name the codebase defines (AST-resolvable), not "around line 42".
+- What changes: one sentence. Or "No changes" plus the behavior the file must keep.
+
+Line numbers are optional hints, written in the Symbol/region cell as `(c. 42)`. Line numbers go stale; symbols do not. Never carry the change in a line number alone.
 
 ## PATTERNS
 How the codebase does this kind of work. The agent follows these, not new patterns. List every convention the agent must follow.
@@ -63,10 +77,11 @@ For feature tasks:
 - WHILE <state>, THE <system> SHALL <response>
 - IF <error condition>, THEN THE <system> SHALL <response>
 
-For bugfix tasks, include all three categories:
-- Defect (current wrong behavior): WHEN <trigger>, THE <system> <incorrect behavior> — documents the bug
-- Fix (expected behavior): WHEN <trigger>, THE <system> SHALL <correct behavior> — documents the fix
-- Regression prevention (unchanged behavior): WHEN <trigger>, THE <system> SHALL CONTINUE TO <existing behavior> — documents what must not break
+For bugfix tasks, in this composition:
+- WHEN <trigger>, THE <system> SHALL <correct behavior>
+- WHEN <trigger>, THE <system> SHALL CONTINUE TO <existing behavior>
+
+State the bug once, in CONTEXT, with the before-and-after block. Do not add a Defect criterion that re-describes it.
 
 ## VERIFICATION
 One command or step per criterion. The agent runs these to confirm done.
@@ -75,7 +90,7 @@ For feature tasks:
 - <command that triggers the criterion's condition and asserts the SHALL response>
 
 For bugfix tasks, verify in this order:
-- Reproduce: <command that triggers the defect and shows the wrong behavior exists before the fix>
+- Reproduce: <command that triggers the condition stated in CONTEXT and shows the wrong behavior before the fix>
 - Fix: <command that triggers the same condition and shows the correct behavior after the fix>
 - No regression: <command that runs the existing test suite for the affected module and shows all pass>
 ```
@@ -94,14 +109,15 @@ Paragraphs, bullet lists, and headings follow these or the spec clumps into a wa
 
 ## Rules
 
-1. **Name exact files and line numbers.** Write `src/api/v1/tasks.rs:42`, not "the create function". The agent must not guess locations or search for symbols.
-2. **Describe what is at each file location.** For every file in FILES: what the code currently does at that line, and what changes (or stays the same for regression targets). The agent must not read the file to understand what's there before starting.
+1. **Name exact files and symbols.** Write `src/api/v1/tasks.rs` plus the symbol the change touches (`create_task handler`), not "the create function". Give a line number only as an optional hint. The agent must not guess locations or search for symbols.
+2. **Describe what is at each symbol.** For every FILES row: what the code currently does at that symbol, and what changes (or stays the same for regression targets). The agent must not read the file to understand what's there before starting.
 3. **State every convention.** Do not write "follow existing patterns". List the actual patterns: error types, test macros, response formats, naming rules, import conventions, module structure, route registration. The agent must not read neighboring files to discover conventions.
 4. **Describe bugs precisely.** Do not write "fix the bug". Write: the trigger (input or state), the incorrect behavior, the expected behavior, the file:line of the defect, the root cause (why the code produces the wrong result).
 5. **Include regression prevention for bugfix tasks.** For every bugfix, list the behavior that must not change. Use EARS: WHEN <trigger>, THE <system> SHALL CONTINUE TO <existing behavior>. The agent must verify no regression.
 6. **Give exact verification commands.** Do not write "run the tests". Write `cargo test --lib api::v1::tasks_test`. The agent must not figure out commands.
-7. **Reference code, do not copy code.** Write `src/api/v1/tasks.rs:42` so the agent reads the real code. Pasted snippets go stale.
+7. **Reference the code; show the delta.** FILES points at symbols the agent reads, not at pasted copies. For every code change, add one fenced before-and-after block in CONTEXT (SKILL.md §1.10): the code as it is, then the code after the change — two `rust` blocks or one `diff` block. Prose states the reason; the block shows the change.
 8. **Use EARS for criteria.** Every criterion starts with WHEN, WHILE, WHERE, IF...THEN, or no keyword (ubiquitous), followed by THE `<system>` SHALL. No exceptions.
 9. **Name the system in EARS.** Use the exact component name from the codebase: `THE REST create_task handler`, `THE TaskRepository::create function`, `THE POST /api/v1/tasks endpoint`. Do not use generic names like "the system".
 10. **List what is out of scope.** Scope creep is the top cause of unintended changes. State what the agent must not touch.
 11. **If the spec does not fit, the task is too big.** Break it into subtasks (see [invest.md](invest.md)). Each subtask gets its own complete spec in its own `description` field.
+12. **Prefer tables, code, and lists over prose.** A spec of more than ~100 lines of prose is unreadable. Move content into tables, fenced blocks, and tight lists. "Too long" means under-decomposed: split the task (see invest.md) before trimming wording.
