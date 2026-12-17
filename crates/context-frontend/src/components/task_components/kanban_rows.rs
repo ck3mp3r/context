@@ -6,7 +6,7 @@ use leptos::task::spawn_local;
 use crate::api::tasks;
 use crate::models::Task;
 
-use super::card::{MiniParentCard, TaskCard};
+use super::card::{MiniParentCard, SubtaskExpand, TaskCard};
 
 /// One row of a kanban column's display list: a parent the column holds, or the subtasks of one
 /// parent it does not.
@@ -100,6 +100,10 @@ pub(super) fn KanbanTaskCard(
     task: Task,
     #[prop(optional, default = false)] orphaned: bool,
     #[prop(optional, default = Signal::derive(|| 0u32))] subtask_refresh: Signal<u32>,
+    /// Whether the card's subtasks are expanded, and the control that toggles them. A card that
+    /// carries no control renders them inline, which is what an orphan sliver does.
+    #[prop(optional)]
+    expand: SubtaskExpand,
     on_click: Callback<Task>,
     on_subtask_click: Callback<Task>,
 ) -> impl IntoView {
@@ -115,6 +119,7 @@ pub(super) fn KanbanTaskCard(
                 task=task
                 show_subtasks_inline=true
                 subtask_refresh=subtask_refresh
+                expand=expand
                 on_click=on_click
                 on_subtask_click=on_subtask_click
             />

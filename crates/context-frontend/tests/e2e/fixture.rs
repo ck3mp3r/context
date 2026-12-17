@@ -94,6 +94,10 @@ pub(crate) const INLINE_SECOND_ID: &str = "e2e00203";
 /// its card. Its stats record counts the same rows.
 pub(crate) const INLINE_COLUMN_ROWS: usize = 3;
 
+/// The cards the inline column paints while its parent card is collapsed: the parent alone. The two
+/// subtasks wait behind the card's count badge.
+pub(crate) const INLINE_COLLAPSED_ROWS: usize = 1;
+
 /// The label of the kanban column whose list endpoint answers two pages.
 pub(crate) const PAGED_COLUMN_LABEL: &str = "Backlog";
 

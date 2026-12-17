@@ -57,12 +57,12 @@ pub(crate) const ROUTES_PROBE: &str = r#"() => {
 /// no card of its own.
 pub(crate) const KANBAN_COLUMN_PROBE: &str = r#"(label) => {
     const board = document.querySelector('[data-tab-active="true"] .kanban-board-grid');
-    if (!board) return { present: false, cards: [], top_level: [], groups: [] };
+    if (!board) return { present: false, cards: [], top_level: [], groups: [], toggles: [] };
     const column = Array.from(board.children).find((child) => {
         const heading = child.querySelector('h3 span');
         return heading !== null && (heading.textContent || '').trim() === label;
     });
-    if (!column) return { present: false, cards: [], top_level: [], groups: [] };
+    if (!column) return { present: false, cards: [], top_level: [], groups: [], toggles: [] };
     const area = column.querySelector('.overflow-y-auto');
     const nodes = Array.from(column.querySelectorAll('[data-task-card]'));
     const id_of = (card) => card.getAttribute('data-task-card') || '';
@@ -83,7 +83,43 @@ pub(crate) const KANBAN_COLUMN_PROBE: &str = r#"(label) => {
             cards: subtaskCards.map(id_of),
         };
     });
-    return { present: true, cards: cards, top_level: top_level, groups: groups };
+    const toggles = Array.from(column.querySelectorAll('[data-subtask-toggle]')).map((control) => ({
+        card: control.getAttribute('data-subtask-toggle') || '',
+        expanded: control.getAttribute('aria-expanded') === 'true',
+        label: (control.textContent || '').trim(),
+    }));
+    return { present: true, cards: cards, top_level: top_level, groups: groups, toggles: toggles };
+}"#;
+
+/// Opens or closes one card's subtasks through the control its count badge carries.
+///
+/// The control runs the board's own toggle handler, which also keeps the click off the card: a
+/// pointer on the badge must not open the task detail surface the card opens.
+pub(crate) const TOGGLE_CARD_SUBTASKS: &str = r#"(task_id) => {
+    const control = document.querySelector(
+        '[data-tab-active="true"] [data-subtask-toggle="' + task_id + '"]',
+    );
+    if (!control) return false;
+    control.click();
+    return true;
+}"#;
+
+/// Marks the card of one task, so a later reading tells a surviving node from a fresh one.
+pub(crate) const MARK_CARD: &str = r#"(task_id) => {
+    const card = document.querySelector(
+        '[data-tab-active="true"] [data-task-card="' + task_id + '"]',
+    );
+    if (!card) return false;
+    card.__c5t_card_probe = true;
+    return true;
+}"#;
+
+/// Whether the card of one task still carries the marker [`MARK_CARD`] set.
+pub(crate) const CARD_MARKED: &str = r#"(task_id) => {
+    const card = document.querySelector(
+        '[data-tab-active="true"] [data-task-card="' + task_id + '"]',
+    );
+    return card !== null && card.__c5t_card_probe === true;
 }"#;
 
 /// Pulls one kanban column to the bottom of its scroll area and fires the load-more event.
@@ -179,6 +215,16 @@ pub(crate) struct KanbanColumnProbe {
     pub(crate) cards: Vec<String>,
     pub(crate) top_level: Vec<String>,
     pub(crate) groups: Vec<OrphanGroupProbe>,
+    pub(crate) toggles: Vec<SubtaskToggleProbe>,
+}
+
+/// One card's subtask control: the card it names, whether it holds the card open, and the count the
+/// badge prints.
+#[derive(Debug, Deserialize)]
+pub(crate) struct SubtaskToggleProbe {
+    pub(crate) card: String,
+    pub(crate) expanded: bool,
+    pub(crate) label: String,
 }
 
 /// One orphaned subtask group and the parent it names.
@@ -537,6 +583,27 @@ pub(crate) async fn toggle_kanban_column(page: &Page, label: &str) -> bool {
     page.evaluate(TOGGLE_KANBAN_COLUMN, Some(&label))
         .await
         .expect("the page should toggle the kanban column")
+}
+
+/// Opens or closes one card's subtasks, and reports whether the card carried a control.
+pub(crate) async fn toggle_card_subtasks(page: &Page, task_id: &str) -> bool {
+    page.evaluate(TOGGLE_CARD_SUBTASKS, Some(&task_id))
+        .await
+        .expect("the page should toggle the card's subtasks")
+}
+
+/// Marks the card of one task, and reports whether the column held it.
+pub(crate) async fn mark_card(page: &Page, task_id: &str) -> bool {
+    page.evaluate(MARK_CARD, Some(&task_id))
+        .await
+        .expect("the page should mark the card")
+}
+
+/// Whether the card of one task still carries the marker [`mark_card`] set.
+pub(crate) async fn card_marked(page: &Page, task_id: &str) -> bool {
+    page.evaluate(CARD_MARKED, Some(&task_id))
+        .await
+        .expect("the page should report the card's marker")
 }
 
 /// Reads the task detail surface in one round trip.

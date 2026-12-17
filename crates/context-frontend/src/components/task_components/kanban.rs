@@ -4,6 +4,7 @@ use leptos::task::spawn_local;
 use crate::api::tasks;
 use crate::models::{Task, UpdateMessage};
 
+use super::card::SubtaskExpand;
 use super::column_order::{ColumnOrder, upsert_sorted};
 use super::helpers::KANBAN_PAGE_SIZE;
 use super::kanban_rows::{KanbanRow, KanbanTaskCard, OrphanSubtaskGroup, kanban_rows};
@@ -94,6 +95,11 @@ pub fn KanbanColumn(
     // a subtask event refetches one card's list and no column's rows.
     let (subtask_refresh, set_subtask_refresh) =
         signal(std::collections::HashMap::<String, u32>::new());
+    // Which cards show their inline subtasks, keyed by the card's own task id. The map sits here and
+    // not inside a card: a card built again for its own fields, or for the row an event names, keeps
+    // the state the user set.
+    let (expanded_cards, set_expanded_cards) =
+        signal(std::collections::HashMap::<String, bool>::new());
     // The refetch trigger: a load-more a later fetch overtook asks for the range read that carries
     // the rows it could not append.
     let (refetch_trigger, set_refetch_trigger) = signal(0u32);
@@ -372,10 +378,13 @@ pub fn KanbanColumn(
                                         subtask_refresh
                                             .with(|counters| counters.get(&parent_id).copied().unwrap_or(0))
                                     });
+                                    let expand =
+                                        card_expand(task.id.clone(), expanded_cards, set_expanded_cards);
                                     view! {
                                         <KanbanTaskCard
                                             task=*task
                                             subtask_refresh=refresh
+                                            expand=expand
                                             on_click=on_open_task
                                             on_subtask_click=on_open_subtask
                                         />
@@ -420,4 +429,26 @@ fn holds_parent(tasks: &ReadSignal<Vec<Task>>, parent_id: &str) -> bool {
         rows.iter()
             .any(|row| row.parent_id.is_none() && row.id == parent_id)
     })
+}
+
+/// One card's expand state: whether the column's map holds the card open, and the control that
+/// flips it.
+///
+/// A card the map does not name is collapsed, so a board the column builds for the first time shows
+/// every parent with its subtasks behind the count.
+fn card_expand(
+    task_id: String,
+    cards: ReadSignal<std::collections::HashMap<String, bool>>,
+    set_cards: WriteSignal<std::collections::HashMap<String, bool>>,
+) -> SubtaskExpand {
+    let key = task_id.clone();
+    let expanded =
+        Signal::derive(move || cards.with(|cards| cards.get(&key).copied().unwrap_or(false)));
+    let toggle = Callback::new(move |_: ()| {
+        set_cards.update(|cards| {
+            let open = cards.entry(task_id.clone()).or_insert(false);
+            *open = !*open;
+        });
+    });
+    SubtaskExpand::toggled(expanded, toggle)
 }

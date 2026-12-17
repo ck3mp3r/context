@@ -1,8 +1,8 @@
 //! The kanban in-place refresh scenarios: what one task event changes, and what it must leave alone.
 
 use crate::fixture::{
-    COLUMN_PAGE_SIZE, DONE_COLUMN_LABEL, INLINE_COLUMN_LABEL, INLINE_COLUMN_ROWS, INLINE_FIRST_ID,
-    INLINE_PARENT_ID, KANBAN_COLUMN_COUNT, ORPHAN_A_FIRST_ID, ORPHAN_PARENT_A_ID,
+    COLUMN_PAGE_SIZE, DONE_COLUMN_LABEL, INLINE_COLLAPSED_ROWS, INLINE_COLUMN_LABEL,
+    INLINE_FIRST_ID, INLINE_PARENT_ID, KANBAN_COLUMN_COUNT, ORPHAN_A_FIRST_ID, ORPHAN_PARENT_A_ID,
     PAGED_COLUMN_LABEL, PROMOTED_ROW, REVIEW_COLUMN_LABEL, TASK_ID, TASK_LIST_ID,
     TODO_COLUMN_LABEL, WINDOW_COLUMN_LABEL,
 };
@@ -35,7 +35,7 @@ async fn wait_for_board_loaded(page: &Page) {
     .await;
     wait_for_kanban_column(page, TODO_COLUMN_LABEL, |probe| probe.cards.len() == 1).await;
     wait_for_kanban_column(page, INLINE_COLUMN_LABEL, |probe| {
-        probe.cards.len() == INLINE_COLUMN_ROWS
+        probe.cards.len() == INLINE_COLLAPSED_ROWS
     })
     .await;
     wait_for_kanban_column(page, REVIEW_COLUMN_LABEL, |probe| probe.groups.len() == 2).await;

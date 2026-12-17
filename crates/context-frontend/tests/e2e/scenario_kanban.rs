@@ -4,9 +4,9 @@
 use playwright_rs::expect;
 
 use crate::fixture::{
-    BOOT_TIMEOUT, COLUMN_PAGE_SIZE, INLINE_COLUMN_LABEL, INLINE_FIRST_ID, INLINE_PARENT_ID,
-    INLINE_SECOND_ID, KANBAN_COLUMN_COUNT, ORPHAN_A_FIRST_ID, ORPHAN_A_LAST_ID, ORPHAN_B_ID,
-    ORPHAN_PARENT_A_ID, ORPHAN_PARENT_B_ID, PAGED_COLUMN_LABEL, PAGED_COLUMN_ROWS,
+    BOOT_TIMEOUT, COLUMN_PAGE_SIZE, INLINE_COLLAPSED_ROWS, INLINE_COLUMN_LABEL, INLINE_FIRST_ID,
+    INLINE_PARENT_ID, INLINE_SECOND_ID, KANBAN_COLUMN_COUNT, ORPHAN_A_FIRST_ID, ORPHAN_A_LAST_ID,
+    ORPHAN_B_ID, ORPHAN_PARENT_A_ID, ORPHAN_PARENT_B_ID, PAGED_COLUMN_LABEL, PAGED_COLUMN_ROWS,
     PAGED_COLUMN_STATS, PROJECT_ID, REVIEW_COLUMN_LABEL, REVIEW_PARENT_ID, TASK_ID, TASK_LIST_ID,
     UI_TIMEOUT, WINDOW_COLUMN_LABEL, WINDOW_COLUMN_ROWS,
 };
@@ -16,7 +16,8 @@ use crate::interaction::{
     wait_for_container, wait_for_kanban_column, wait_for_task_dialog,
 };
 use crate::probes::{
-    board_probe, mark_kanban_columns, sorted, task_dialog_probe, toggle_kanban_column,
+    board_probe, mark_kanban_columns, sorted, task_dialog_probe, toggle_card_subtasks,
+    toggle_kanban_column,
 };
 use crate::stub_data::{review_task_record, task_event_frame};
 
@@ -304,8 +305,17 @@ async fn scenario_kanban_inline_subtasks(harness: Harness) {
     // === A subtask the column holds renders inline only ===
     //
     // The inline column's page holds one parent beside its two subtasks. The parent's card shows
-    // them through its own subtask list, so the column must not add a row for either of them: such
-    // a row renders the subtask a second time, outside the card that holds it.
+    // them through its own subtask list once the card is opened, so the column must not add a row
+    // for either of them: such a row renders the subtask a second time, outside the card that holds
+    // it. The card opens through the count badge its subtasks put on it.
+    wait_for_kanban_column(&page, INLINE_COLUMN_LABEL, |probe| {
+        probe.present && probe.toggles.len() == INLINE_COLLAPSED_ROWS
+    })
+    .await;
+    assert!(
+        toggle_card_subtasks(&page, INLINE_PARENT_ID).await,
+        "the parent card carries the count badge that opens its subtasks"
+    );
     let column = wait_for_kanban_column(&page, INLINE_COLUMN_LABEL, |probe| {
         probe.present
             && [INLINE_PARENT_ID, INLINE_FIRST_ID, INLINE_SECOND_ID]
