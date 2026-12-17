@@ -14,7 +14,9 @@ use std::sync::Arc;
 
 use crate::api::notifier::{ChangeNotifier, UpdateMessage};
 use crate::mcp::tools::{apply_limit, map_db_error};
-use context_core::{HasTasks, PageSort, SortOrder, Task, TaskQuery, TaskRepository, TaskStatus};
+use context_core::{
+    DbError, HasTasks, PageSort, SortOrder, Task, TaskQuery, TaskRepository, TaskStatus,
+};
 
 // =============================================================================
 // Validation Helpers
@@ -287,6 +289,10 @@ impl<D: HasTasks + 'static> TaskTools<D> {
 
         self.notifier.notify(UpdateMessage::TaskCreated {
             task_id: created.id.clone(),
+            list_id: created.list_id.clone(),
+            status: created.status.clone(),
+            parent_id: created.parent_id.clone(),
+            task: created.clone(),
         });
 
         Ok(CallToolResult::success(vec![ContentBlock::text(
@@ -318,9 +324,13 @@ impl<D: HasTasks + 'static> TaskTools<D> {
             .map_err(map_db_error)?;
 
         // Send notification for each transitioned task
-        for task_id in &params.0.task_ids {
+        for task in &transitioned {
             self.notifier.notify(UpdateMessage::TaskUpdated {
-                task_id: task_id.clone(),
+                task_id: task.id.clone(),
+                list_id: task.list_id.clone(),
+                status: task.status.clone(),
+                parent_id: task.parent_id.clone(),
+                task: task.clone(),
             });
         }
 
@@ -428,7 +438,11 @@ impl<D: HasTasks + 'static> TaskTools<D> {
             .map_err(map_db_error)?;
 
         self.notifier.notify(UpdateMessage::TaskUpdated {
-            task_id: params.0.task_id.clone(),
+            task_id: updated.id.clone(),
+            list_id: updated.list_id.clone(),
+            status: updated.status.clone(),
+            parent_id: updated.parent_id.clone(),
+            task: updated.clone(),
         });
 
         Ok(CallToolResult::success(vec![ContentBlock::text(
@@ -443,6 +457,18 @@ impl<D: HasTasks + 'static> TaskTools<D> {
         &self,
         params: Parameters<DeleteTaskParams>,
     ) -> Result<CallToolResult, McpError> {
+        // A repeat delete finds no live row, so only a loaded task can carry the broadcast payload.
+        let task = match self.db.tasks().get(&params.0.task_id).await {
+            Ok(task) => Some(task),
+            Err(DbError::NotFound { .. }) => None,
+            Err(e) => {
+                return Err(McpError::resource_not_found(
+                    "task_not_found",
+                    Some(serde_json::json!({"error": e.to_string()})),
+                ));
+            }
+        };
+
         self.db
             .tasks()
             .delete(&params.0.task_id)
@@ -454,9 +480,14 @@ impl<D: HasTasks + 'static> TaskTools<D> {
                 )
             })?;
 
-        self.notifier.notify(UpdateMessage::TaskDeleted {
-            task_id: params.0.task_id.clone(),
-        });
+        if let Some(task) = task {
+            self.notifier.notify(UpdateMessage::TaskDeleted {
+                task_id: task.id.clone(),
+                list_id: task.list_id.clone(),
+                status: task.status.clone(),
+                parent_id: task.parent_id.clone(),
+            });
+        }
 
         Ok(CallToolResult::success(vec![ContentBlock::text(format!(
             "Task {} deleted successfully",
@@ -477,8 +508,19 @@ impl<D: HasTasks + 'static> TaskTools<D> {
             .await
             .map_err(map_db_error)?;
 
+        let restored = self
+            .db
+            .tasks()
+            .get(&params.0.task_id)
+            .await
+            .map_err(map_db_error)?;
+
         self.notifier.notify(UpdateMessage::TaskUpdated {
-            task_id: params.0.task_id.clone(),
+            task_id: restored.id.clone(),
+            list_id: restored.list_id.clone(),
+            status: restored.status.clone(),
+            parent_id: restored.parent_id.clone(),
+            task: restored.clone(),
         });
 
         let content = json!({
