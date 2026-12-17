@@ -30,6 +30,7 @@ mod scenario_chrome;
 mod scenario_kanban;
 mod scenario_kanban_expand;
 mod scenario_kanban_refresh;
+mod scenario_kanban_retry;
 mod scenario_session;
 mod scenario_strip;
 mod scenario_surfaces;

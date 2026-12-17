@@ -125,8 +125,9 @@ pub(crate) const CARD_MARKED: &str = r#"(task_id) => {
 /// Pulls one kanban column to the bottom of its scroll area and fires the load-more event.
 ///
 /// The column is found by the label its heading prints, the way [`KANBAN_COLUMN_PROBE`] finds it.
-/// The event is dispatched as well as the position set, so the guard runs even when the column's
-/// content fits its box.
+/// One call fires one event: a box that overflows moves, and the browser fires the event for that
+/// move, while a box that fits its content does not move, so the event is dispatched instead. A
+/// dispatch after a move would fire the guard twice, and the gate reads two events as two loads.
 pub(crate) const KANBAN_COLUMN_SCROLL: &str = r#"(label) => {
     const board = document.querySelector('[data-tab-active="true"] .kanban-board-grid');
     if (!board) return false;
@@ -137,8 +138,9 @@ pub(crate) const KANBAN_COLUMN_SCROLL: &str = r#"(label) => {
     if (!column) return false;
     const area = column.querySelector('.overflow-y-auto');
     if (!area) return false;
+    const previous = area.scrollTop;
     area.scrollTop = area.scrollHeight;
-    area.dispatchEvent(new Event('scroll'));
+    if (area.scrollTop === previous) area.dispatchEvent(new Event('scroll'));
     return true;
 }"#;
 

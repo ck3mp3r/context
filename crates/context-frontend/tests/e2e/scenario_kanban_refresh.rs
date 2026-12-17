@@ -20,7 +20,7 @@ use playwright_rs::Page;
 /// The task-row fetches a board's columns issue: a first page or a load-more, which carry the page
 /// size, and a range read, which carries the anchor. A subtask count fetch carries `limit=1` and a
 /// parent's subtask list carries no limit, so neither counts as a column fetch.
-fn column_fetches(server: &StaticServer, tasks_path: &str) -> usize {
+pub(crate) fn column_fetches(server: &StaticServer, tasks_path: &str) -> usize {
     server.api_calls_containing(tasks_path, "limit=25")
         + server.api_calls_containing(tasks_path, "before_cursor")
 }
@@ -28,7 +28,7 @@ fn column_fetches(server: &StaticServer, tasks_path: &str) -> usize {
 /// Waits until every column holds the rows the fixture serves it, so no column fetch is in flight
 /// when a pin reads the request log: a fetch that lands after the reading would read as a refetch the
 /// event did not cause.
-async fn wait_for_board_loaded(page: &Page) {
+pub(crate) async fn wait_for_board_loaded(page: &Page) {
     wait_for_kanban_column(page, PAGED_COLUMN_LABEL, |probe| {
         probe.cards.len() == COLUMN_PAGE_SIZE
     })

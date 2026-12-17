@@ -6,7 +6,7 @@ use crate::models::{Task, UpdateMessage};
 
 use super::card::SubtaskExpand;
 use super::column_order::{ColumnOrder, upsert_sorted};
-use super::helpers::KANBAN_PAGE_SIZE;
+use super::helpers::{KANBAN_PAGE_SIZE, MAX_COLUMN_FETCHES};
 use super::kanban_rows::{KanbanRow, KanbanTaskCard, OrphanSubtaskGroup, kanban_rows};
 
 /// The rows one kanban column has loaded, and the writer that records the next page.
@@ -82,7 +82,9 @@ pub fn KanbanColumn(
     on_open_subtask: Callback<Task>,
 ) -> impl IntoView {
     let (tasks, set_tasks) = signal(Vec::<Task>::new());
-    let (loading, set_loading) = signal(false);
+    // How many of this column's page reads are in flight. The scroll gate lets one more read start
+    // beside a pending one and blocks a third, so a load-more never stacks without bound.
+    let (inflight, set_inflight) = signal(0usize);
     // The total the column's own list query reports: the count its loaded pages can reach. It is
     // narrower than the stats-derived `total_count`, which also counts rows no page of this
     // column can carry.
@@ -103,6 +105,9 @@ pub fn KanbanColumn(
     // The refetch trigger: a load-more a later fetch overtook asks for the range read that carries
     // the rows it could not append.
     let (refetch_trigger, set_refetch_trigger) = signal(0u32);
+    // How many more retried reads one overtaken load-more may ask for. A response that applies resets
+    // it, so a stale chain holds at most two retried reads and no fetch loops.
+    let (stale_budget, set_stale_budget) = signal(0u32);
     let (loaded, set_loaded) = signal(false);
     // The fetch epoch: every fetch of this column takes a new value, and a response applies only
     // while its value is still current. Two reads take two server snapshots, and a row order that
@@ -240,11 +245,18 @@ pub fn KanbanColumn(
                 // A load-more that started after this fetch carries a later snapshot of the same
                 // column, and its page is the one the list should hold.
                 if fetch_epoch.get_untracked() == epoch {
+                    set_stale_budget.set(0);
                     set_list_total.set(total);
                     set_tasks.set(items);
                     // The anchor the next page continues from: the last row this read served, which
                     // is the row the column loaded last unless that row receded below it.
                     pages.record(next_anchor);
+                } else if stale_budget.get_untracked() > 0 {
+                    // A range read is the last resort of an overtaken page: it re-reads what the
+                    // column holds, so asking again after a later read overtook it is the one way
+                    // the rows of that page come back. The budget holds that chain at two reads.
+                    set_stale_budget.set(stale_budget.get_untracked() - 1);
+                    set_refetch_trigger.update(|n| *n = n.wrapping_add(1));
                 }
             }
             set_loaded.set(true);
@@ -252,7 +264,7 @@ pub fn KanbanColumn(
     });
 
     let load_more = move |_| {
-        set_loading.set(true);
+        set_inflight.update(|count| *count += 1);
         let epoch = next_fetch_epoch();
         let list_id = list_id_signal.get_value();
         let cursor = pages.cursor();
@@ -292,10 +304,13 @@ pub fn KanbanColumn(
                 // it read is the one the next page continues from.
                 pages.record(cursor);
                 if !applied {
+                    // The rows this page carried are the ones the column could not append, so it
+                    // asks for the range read that serves them again.
+                    set_stale_budget.set(1);
                     set_refetch_trigger.update(|n| *n = n.wrapping_add(1));
                 }
             }
-            set_loading.set(false);
+            set_inflight.update(|count| *count = count.saturating_sub(1));
         });
     };
 
@@ -313,7 +328,7 @@ pub fn KanbanColumn(
 
     // Infinite scroll: load more when scrolling near bottom
     let on_scroll = move |_| {
-        if loading.get() {
+        if inflight.get() >= MAX_COLUMN_FETCHES {
             return;
         }
 
@@ -409,7 +424,7 @@ pub fn KanbanColumn(
                 }}
 
                 {move || {
-                    loading.get().then(|| {
+                    (inflight.get() > 0).then(|| {
                         view! {
                             <div class="py-4 text-center">
                                 <span class="text-ctp-subtext0 text-sm">"Loading more..."</span>
