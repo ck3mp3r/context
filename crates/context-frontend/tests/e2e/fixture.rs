@@ -107,6 +107,9 @@ pub(crate) const PAGED_COLUMN_ROWS: usize = COLUMN_PAGE_SIZE + 1;
 /// parent card. The two totals differ, so a guard that reads the stats count never reaches one.
 pub(crate) const PAGED_COLUMN_STATS: usize = PAGED_COLUMN_ROWS + 2;
 
+/// The columns a kanban board renders: one per task status.
+pub(crate) const KANBAN_COLUMN_COUNT: usize = 6;
+
 /// The rows that leave the paged column when the drift switch is on: a task event that moves two
 /// rows out of the column, so every row below them moves up by two.
 pub(crate) const PAGED_COLUMN_DRIFT_ROWS: usize = 2;

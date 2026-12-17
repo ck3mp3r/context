@@ -4,10 +4,11 @@ use thaw::*;
 
 use crate::api::{ApiClientError, task_lists};
 use crate::components::{CopyableId, EntityHeader};
-use crate::models::{TaskList, TaskStats};
+use crate::models::{Task, TaskList, TaskStats};
 use crate::tabs::{TabKey, TabRegistry, TabTitles, open_from_card, should_refetch, surface_url};
 
-use super::helpers::{KANBAN_STATUSES, kanban_grid_template};
+use super::detail::TaskDetailDialog;
+use super::helpers::{KANBAN_STATUSES, kanban_grid_template, stats_total_for};
 use super::kanban::{KanbanColumn, KanbanLoadedRows};
 use super::ref_link::ExternalRefLink;
 
@@ -188,9 +189,10 @@ pub fn TaskListContent(task_list: Signal<TaskList>) -> impl IntoView {
     // At most one kanban column is expanded at a time
     let expanded_status = RwSignal::new(None::<&'static str>);
 
-    // The anchor each kanban column's loaded range ends at, keyed by status. A WebSocket task event
-    // refetches the stats below, which rebuilds this board; the anchor sits here, above the rebuild,
-    // so a rebuilt column re-reads the rows the user loaded instead of its first page alone.
+    // The anchor each kanban column's loaded range ends at, keyed by status. The column reads it
+    // untracked, so recording a new anchor does not re-run the fetch that produced it; the anchor
+    // sits here, above the columns, so a column built again re-reads the rows the user loaded
+    // instead of its first page alone.
     let loaded_cursors =
         RwSignal::new(std::collections::HashMap::<&'static str, Option<String>>::new());
 
@@ -199,6 +201,44 @@ pub fn TaskListContent(task_list: Signal<TaskList>) -> impl IntoView {
         Some(status) => format!("--kanban-grid-cols: {}", kanban_grid_template(status)),
         None => String::new(),
     };
+
+    // The task detail dialog's state. It sits above the board, not inside a column: one card of one
+    // column opens the board's one dialog, and a stats answer cannot take the selection away.
+    let (selected_task_id, set_selected_task_id) = signal(String::new());
+    let dialog_open = RwSignal::new(false);
+    let (initial_open_subtask, set_initial_open_subtask) = signal(None::<String>);
+
+    // Reset initial_open_subtask when dialog closes
+    Effect::new(move || {
+        if !dialog_open.get() {
+            set_initial_open_subtask.set(None);
+        }
+    });
+
+    // A card opens the task it names; an orphaned subtask opens its parent with the subtask
+    // expanded, because the parent is the task the surface can show in full.
+    let open_task = Callback::new(move |task: Task| {
+        set_selected_task_id.set(task.id.clone());
+        set_initial_open_subtask.set(None);
+        dialog_open.set(true);
+    });
+    let open_subtask = Callback::new(move |clicked: Task| {
+        match clicked.parent_id.clone() {
+            Some(parent_id) => {
+                set_selected_task_id.set(parent_id);
+                set_initial_open_subtask.set(Some(clicked.id.clone()));
+            }
+            None => {
+                set_selected_task_id.set(clicked.id.clone());
+                set_initial_open_subtask.set(None);
+            }
+        }
+        dialog_open.set(true);
+    });
+
+    // Whether the board has ever had a stats answer. The board mounts on the first one and stays
+    // mounted, so a later answer changes only the badges, which read the stats themselves.
+    let board_mounted = RwSignal::new(false);
 
     // WebSocket updates - refetch trigger for stats
     let (stats_refetch_trigger, set_stats_refetch_trigger) = signal(0u32);
@@ -234,125 +274,144 @@ pub fn TaskListContent(task_list: Signal<TaskList>) -> impl IntoView {
         // Fetch stats only - columns will fetch their own tasks
         spawn_local(async move {
             let result = task_lists::get_stats(&id).await;
+            let loaded = result.is_ok();
             set_stats_data.set(Some(result));
+            board_mounted.set(loaded || board_mounted.get_untracked());
         });
     });
+
+    // The list the board reads, fixed for this component's life: a stats answer must not rebuild the
+    // columns, so nothing below reads it as a tracked signal.
+    let list_id = task_list.get_untracked().id;
 
     view! {
         <Suspense fallback=move || {
             view! { <p class="text-ctp-subtext0">"Loading task list..."</p> }
         }>
-            {move || {
-                let tl = task_list.get();
-                let stats_result = stats_data.get();
+            <div class="flex flex-col h-full">
+                // Header: the id copy button beside the task list title. It reads the task list alone,
+                // so a stats answer leaves it in place.
+                {move || {
+                    let tl = task_list.get();
 
-                match stats_result {
-                    Some(Ok(stats)) => {
-                        view! {
-                            <div class="flex flex-col h-full">
-                                // Header: the id copy button beside the task list title
+                    view! {
+                        <div class="mb-4 flex-shrink-0">
+                            <EntityHeader id=tl.id.clone() title=tl.title.clone()/>
+                        </div>
+
+                        // Description, tags, and external refs (if present)
+                        {(tl.description.is_some() || !tl.tags.is_empty() || !tl.external_refs.is_empty()).then(|| {
+                            view! {
                                 <div class="mb-4 flex-shrink-0">
-                                    <EntityHeader id=tl.id.clone() title=tl.title.clone()/>
+                                    {tl.description.as_ref().map(|desc| {
+                                        view! { <p class="text-ctp-subtext0 text-sm mb-2">{desc.clone()}</p> }
+                                    })}
+
+                                    {(!tl.tags.is_empty()).then(|| {
+                                        view! {
+                                            <div class="flex flex-wrap gap-2 mb-2">
+                                                {tl.tags.iter().map(|tag| {
+                                                    view! {
+                                                        <span class="bg-ctp-surface1 text-ctp-subtext1 text-xs px-2 py-1 rounded">
+                                                            {tag.clone()}
+                                                        </span>
+                                                    }
+                                                }).collect::<Vec<_>>()}
+                                            </div>
+                                        }
+                                    })}
+
+                                    {(!tl.external_refs.is_empty()).then(|| {
+                                        view! {
+                                            <div class="flex flex-wrap gap-1">
+                                                {tl.external_refs.iter().map(|ext_ref| {
+                                                    view! {
+                                                        <ExternalRefLink external_ref=ext_ref.clone() />
+                                                    }
+                                                }).collect::<Vec<_>>()}
+                                            </div>
+                                        }
+                                    })}
                                 </div>
+                            }
+                        })}
+                    }
+                }}
 
-                                // Description, tags, and external refs (if present)
-                                {(tl.description.is_some() || !tl.tags.is_empty() || !tl.external_refs.is_empty()).then(|| {
-                                    view! {
-                                        <div class="mb-4 flex-shrink-0">
-                                            {tl.description.as_ref().map(|desc| {
-                                                view! { <p class="text-ctp-subtext0 text-sm mb-2">{desc.clone()}</p> }
-                                            })}
-
-                                            {(!tl.tags.is_empty()).then(|| {
-                                                view! {
-                                                    <div class="flex flex-wrap gap-2 mb-2">
-                                                        {tl.tags.iter().map(|tag| {
-                                                            view! {
-                                                                <span class="bg-ctp-surface1 text-ctp-subtext1 text-xs px-2 py-1 rounded">
-                                                                    {tag.clone()}
-                                                                </span>
-                                                            }
-                                                        }).collect::<Vec<_>>()}
-                                                    </div>
-                                                }
-                                            })}
-
-                                            {(!tl.external_refs.is_empty()).then(|| {
-                                                view! {
-                                                    <div class="flex flex-wrap gap-1">
-                                                        {tl.external_refs.iter().map(|ext_ref| {
-                                                            view! {
-                                                                <ExternalRefLink external_ref=ext_ref.clone() />
-                                                            }
-                                                        }).collect::<Vec<_>>()}
-                                                    </div>
-                                                }
-                                            })}
-                                        </div>
-                                    }
-                                })}
-
-                                <div
-                                    class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 flex-1 min-h-0 kanban-board-grid"
-                                    style=board_style
-                                >
-                                    {KANBAN_STATUSES
-                                        .into_iter()
-                                        .map(|(status, label)| {
-                                            // Get total count for this status from stats
-                                            let total = match status {
-                                                "backlog" => stats.backlog,
-                                                "todo" => stats.todo,
-                                                "in_progress" => stats.in_progress,
-                                                "review" => stats.review,
-                                                "done" => stats.done,
-                                                "cancelled" => stats.cancelled,
-                                                _ => 0,
-                                            };
-
-                                            let is_expanded =
-                                                Signal::derive(move || expanded_status.get() == Some(status));
-                                            let on_toggle = Callback::new(move |_: ()| {
-                                                expanded_status.update(|current| {
-                                                    *current = if *current == Some(status) {
-                                                        None
-                                                    } else {
-                                                        Some(status)
-                                                    };
-                                                });
+                // The board: it mounts once, on the first stats answer, and no later answer rebuilds
+                // it. Each badge reads the stats through a derived signal of its own, so a count
+                // changes in place while its column stays mounted.
+                {move || {
+                    board_mounted.get().then(|| {
+                        view! {
+                            <div
+                                class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 flex-1 min-h-0 kanban-board-grid"
+                                style=board_style
+                            >
+                                {KANBAN_STATUSES
+                                    .into_iter()
+                                    .map(|(status, label)| {
+                                        let total = Signal::derive(move || match stats_data.get() {
+                                            Some(Ok(stats)) => stats_total_for(&stats, status),
+                                            _ => 0,
+                                        });
+                                        let is_expanded =
+                                            Signal::derive(move || expanded_status.get() == Some(status));
+                                        let on_toggle = Callback::new(move |_: ()| {
+                                            expanded_status.update(|current| {
+                                                *current = if *current == Some(status) {
+                                                    None
+                                                } else {
+                                                    Some(status)
+                                                };
                                             });
+                                        });
 
-                                            let pages = KanbanLoadedRows::new(
-                                                Signal::derive(move || {
-                                                    loaded_cursors.with(|cursors| {
-                                                        cursors.get(status).cloned().unwrap_or_default()
-                                                    })
-                                                }),
-                                                Callback::new(move |cursor: Option<String>| {
-                                                    loaded_cursors.update(|cursors| {
-                                                        cursors.insert(status, cursor);
-                                                    });
-                                                }),
-                                            );
+                                        let pages = KanbanLoadedRows::new(
+                                            Signal::derive(move || {
+                                                loaded_cursors.with(|cursors| {
+                                                    cursors.get(status).cloned().unwrap_or_default()
+                                                })
+                                            }),
+                                            Callback::new(move |cursor: Option<String>| {
+                                                loaded_cursors.update(|cursors| {
+                                                    cursors.insert(status, cursor);
+                                                });
+                                            }),
+                                        );
 
-                                            view! {
-                                                <KanbanColumn
-                                                    status=status
-                                                    label=label
-                                                    list_id=tl.id.clone()
-                                                    total_count=total
-                                                    expanded=is_expanded
-                                                    on_toggle=on_toggle
-                                                    pages=pages
-                                                />
-                                            }
-                                        })
-                                        .collect::<Vec<_>>()}
-                                </div>
+                                        let list_id = list_id.clone();
+
+                                        view! {
+                                            <KanbanColumn
+                                                status=status
+                                                label=label
+                                                list_id=list_id
+                                                total_count=total
+                                                expanded=is_expanded
+                                                on_toggle=on_toggle
+                                                pages=pages
+                                                on_open_task=open_task
+                                                on_open_subtask=open_subtask
+                                            />
+                                        }
+                                    })
+                                    .collect::<Vec<_>>()}
                             </div>
                         }
-                            .into_any()
-                    }
+                    })
+                }}
+
+                // The board's one task detail surface, outside every column, so no column build can
+                // close an open dialog.
+                <TaskDetailDialog
+                    task_id=selected_task_id
+                    open=dialog_open
+                    initial_open_subtask_id=initial_open_subtask.into()
+                />
+
+                // What the board waits on, or why it never mounted.
+                {move || match stats_data.get() {
                     Some(Err(err)) => {
                         view! {
                             <div class="bg-ctp-red/10 border border-ctp-red rounded p-4">
@@ -362,12 +421,13 @@ pub fn TaskListContent(task_list: Signal<TaskList>) -> impl IntoView {
                         }
                             .into_any()
                     }
-                    _ => {
+                    Some(Ok(_)) => ().into_any(),
+                    None => {
                         view! { <p class="text-ctp-subtext0">"Loading..."</p> }
                             .into_any()
                     }
-                }
-            }}
+                }}
+            </div>
 
         </Suspense>
     }

@@ -5,18 +5,22 @@ use playwright_rs::expect;
 
 use crate::fixture::{
     BOOT_TIMEOUT, COLUMN_PAGE_SIZE, INLINE_COLUMN_LABEL, INLINE_FIRST_ID, INLINE_PARENT_ID,
-    INLINE_SECOND_ID, ORPHAN_A_FIRST_ID, ORPHAN_A_LAST_ID, ORPHAN_B_ID, ORPHAN_PARENT_A_ID,
-    ORPHAN_PARENT_B_ID, PAGED_COLUMN_DRIFT_ROWS, PAGED_COLUMN_LABEL, PAGED_COLUMN_ROWS, PROJECT_ID,
-    REVIEW_COLUMN_LABEL, REVIEW_PARENT_ID, TASK_ID, TASK_LIST_ID, UI_TIMEOUT,
-    WINDOW_COLUMN_BUMPED_ROWS, WINDOW_COLUMN_FLOODED_ROWS, WINDOW_COLUMN_LABEL,
-    WINDOW_COLUMN_LOADED_ROWS,
+    INLINE_SECOND_ID, KANBAN_COLUMN_COUNT, ORPHAN_A_FIRST_ID, ORPHAN_A_LAST_ID, ORPHAN_B_ID,
+    ORPHAN_PARENT_A_ID, ORPHAN_PARENT_B_ID, PAGED_COLUMN_DRIFT_ROWS, PAGED_COLUMN_LABEL,
+    PAGED_COLUMN_ROWS, PAGED_COLUMN_STATS, PROJECT_ID, REVIEW_COLUMN_LABEL, REVIEW_PARENT_ID,
+    TASK_ID, TASK_LIST_ID, UI_TIMEOUT, WINDOW_COLUMN_BUMPED_ROWS, WINDOW_COLUMN_FLOODED_ROWS,
+    WINDOW_COLUMN_LABEL, WINDOW_COLUMN_LOADED_ROWS, WINDOW_COLUMN_ROWS,
 };
 use crate::harness::{Harness, run_scenario};
 use crate::interaction::{
     announce_task_update, clear_session, scroll_kanban_column_to_bottom, settle_frame,
-    wait_for_api_calls_containing, wait_for_container, wait_for_kanban_column,
+    wait_for_api_calls, wait_for_api_calls_containing, wait_for_container, wait_for_kanban_column,
+    wait_for_task_dialog,
 };
-use crate::probes::{KanbanColumnProbe, sorted};
+use crate::probes::{
+    KanbanColumnProbe, board_probe, mark_kanban_columns, sorted, task_dialog_probe,
+    toggle_kanban_column,
+};
 use crate::stub_data::{paged_task_id, window_bumped_id, window_flood_id, window_task_id};
 
 #[test]
@@ -831,5 +835,198 @@ async fn scenario_kanban_inline_subtasks(harness: Harness) {
             && position(INLINE_FIRST_ID) < position(INLINE_SECOND_ID),
         "the subtasks render below their parent's card, in the order its list serves them: \
          {column:?}"
+    );
+}
+
+#[test]
+fn kanban_dialog_survives_socket_event() {
+    run_scenario(
+        "kanban dialog survives a socket event",
+        scenario_kanban_dialog_survives_socket_event,
+    );
+}
+
+async fn scenario_kanban_dialog_survives_socket_event(harness: Harness) {
+    let Harness {
+        page,
+        server,
+        socket,
+        origin,
+        ..
+    } = harness;
+
+    // Setup: a fresh boot, then the fixture project tab and its task list child.
+    clear_session(&page).await;
+    page.goto(&origin, None)
+        .await
+        .expect("the SPA origin should load for the dialog pins");
+    expect(page.locator("[data-page=\"projects\"]"))
+        .with_timeout(BOOT_TIMEOUT)
+        .to_be_visible()
+        .await
+        .expect("the Projects page should render before the dialog pins");
+    page.locator(format!("[data-project-card=\"{PROJECT_ID}\"]"))
+        .first()
+        .click(None)
+        .await
+        .expect("the project card should open its tab");
+    wait_for_container(&page, "the project tab open", |probe| {
+        probe.wrappers == 1 && probe.active_view == "project"
+    })
+    .await;
+    page.locator("[data-tab-active=\"true\"] [data-panel=\"task-lists\"]")
+        .click(None)
+        .await
+        .expect("the Task Lists pill should be clickable");
+    let task_list_card = page.locator(format!(
+        "[data-tab-active=\"true\"] [data-task-list-card=\"{TASK_LIST_ID}\"]",
+    ));
+    expect(task_list_card.clone())
+        .with_timeout(UI_TIMEOUT)
+        .to_be_visible()
+        .await
+        .expect("the task lists panel should list the fixture task list");
+    task_list_card
+        .click(None)
+        .await
+        .expect("the task list card should open its child tab");
+    wait_for_container(&page, "the task list tab open", |probe| {
+        probe.wrappers == 2 && probe.active_view == "task-list"
+    })
+    .await;
+
+    // === The column toggle still expands exactly one column ===
+    //
+    // The toggle's state sits above the board, so a board that no longer rebuilds keeps it: one
+    // click widens one column and sets the board's template, a second click puts it back.
+    wait_for_kanban_column(&page, PAGED_COLUMN_LABEL, |probe| probe.present).await;
+    let collapsed = board_probe(&page).await;
+    assert!(
+        collapsed.present && collapsed.grid.is_empty(),
+        "the board renders with no column expanded before the toggle: {collapsed:?}"
+    );
+    assert!(
+        toggle_kanban_column(&page, PAGED_COLUMN_LABEL).await,
+        "each column carries a control that toggles it"
+    );
+    let expanded = board_probe(&page).await;
+    let widened: Vec<&str> = expanded
+        .columns
+        .iter()
+        .filter(|column| column.expanded)
+        .map(|column| column.label.as_str())
+        .collect();
+    assert_eq!(
+        widened,
+        vec![PAGED_COLUMN_LABEL],
+        "one toggle expands one column: {expanded:?}"
+    );
+    assert!(
+        !expanded.grid.is_empty(),
+        "an expanded column widens the board template: {expanded:?}"
+    );
+    assert!(
+        toggle_kanban_column(&page, PAGED_COLUMN_LABEL).await,
+        "the expanded column carries the control that collapses it"
+    );
+    let collapsed = board_probe(&page).await;
+    assert!(
+        collapsed.grid.is_empty(),
+        "a second toggle collapses the column again: {collapsed:?}"
+    );
+
+    // === A task event leaves the open dialog and the column nodes where they are ===
+    //
+    // The dialog holds the task a card opened, and the board holds the six column nodes it built. A
+    // task event refetches the board's stats, and an answer that rebuilds the board drops both. The
+    // pins below read the DOM the event had to leave alone, and the badges the board now derives
+    // from the stats record rather than reading once at build time.
+    let tasks_path = format!("task-lists/{TASK_LIST_ID}/tasks");
+    let stats_path = format!("task-lists/{TASK_LIST_ID}/stats");
+
+    let card = page
+        .locator(format!(
+            "[data-tab-active=\"true\"] [data-task-card=\"{TASK_ID}\"]",
+        ))
+        .first();
+    expect(card.clone())
+        .with_timeout(UI_TIMEOUT)
+        .to_be_visible()
+        .await
+        .expect("a kanban column should render the fixture task's card");
+    card.click(None)
+        .await
+        .expect("the task card should open its detail surface");
+
+    let opened = wait_for_task_dialog(&page, "the card's task selected", |probe| {
+        probe.open == 1 && probe.selected == TASK_ID
+    })
+    .await;
+    assert_eq!(
+        opened.selected, TASK_ID,
+        "the open dialog shows the task the card names: {opened:?}"
+    );
+
+    let marked = mark_kanban_columns(&page).await;
+    assert_eq!(
+        marked, KANBAN_COLUMN_COUNT,
+        "the board renders one column node per status before the event"
+    );
+
+    let stats_calls = server.api_calls(&stats_path);
+    announce_task_update(&server, &socket, &tasks_path, "status=review", TASK_ID);
+    wait_for_api_calls(&server, &stats_path, stats_calls + 1);
+    settle_frame();
+
+    let after = task_dialog_probe(&page).await;
+    assert_eq!(
+        after.open, 1,
+        "a task event leaves the open detail dialog open: {after:?}"
+    );
+    assert_eq!(
+        after.selected, TASK_ID,
+        "the dialog keeps the same task selected across the event: {after:?}"
+    );
+    assert_eq!(
+        after.surfaces, 1,
+        "the task list tab holds one detail surface, not one per column: {after:?}"
+    );
+
+    let board = board_probe(&page).await;
+    assert!(board.present, "the board survives the event: {board:?}");
+    assert_eq!(
+        board.columns.len(),
+        KANBAN_COLUMN_COUNT,
+        "the board keeps one column node per status: {board:?}"
+    );
+    let rebuilt: Vec<&str> = board
+        .columns
+        .iter()
+        .filter(|column| !column.survived)
+        .map(|column| column.label.as_str())
+        .collect();
+    assert!(
+        rebuilt.is_empty(),
+        "a task event must not remove a column node and build it again; these are fresh: \
+         {rebuilt:?}: {board:?}"
+    );
+
+    let badge = |label: &str| {
+        board
+            .columns
+            .iter()
+            .find(|column| column.label == label)
+            .map(|column| column.badge.clone())
+            .unwrap_or_default()
+    };
+    assert_eq!(
+        badge(PAGED_COLUMN_LABEL),
+        PAGED_COLUMN_STATS.to_string(),
+        "the badge reads the stats count, not the column's own list total: {board:?}"
+    );
+    assert_eq!(
+        badge(WINDOW_COLUMN_LABEL),
+        WINDOW_COLUMN_ROWS.to_string(),
+        "every column badge keeps the stats count its status carries: {board:?}"
     );
 }

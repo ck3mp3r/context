@@ -106,6 +106,72 @@ pub(crate) const KANBAN_COLUMN_SCROLL: &str = r#"(label) => {
     return true;
 }"#;
 
+/// Toggles one kanban column through the handler its own control carries.
+///
+/// The control is hidden below the widest breakpoint, so the click is dispatched on it directly: the
+/// handler is the same one a pointer reaches on a wide window.
+pub(crate) const TOGGLE_KANBAN_COLUMN: &str = r#"(label) => {
+    const board = document.querySelector('[data-tab-active="true"] .kanban-board-grid');
+    if (!board) return false;
+    const column = Array.from(board.children).find((child) => {
+        const heading = child.querySelector('h3 span');
+        return heading !== null && (heading.textContent || '').trim() === label;
+    });
+    if (!column) return false;
+    const toggle = column.querySelector('h3 button');
+    if (!toggle) return false;
+    toggle.click();
+    return true;
+}"#;
+
+/// Marks every kanban column node, so a later reading tells a surviving node from a fresh one.
+///
+/// The marker is an expando on the node itself: a rebuilt board drops the node, and the fresh node
+/// carries no marker. The count returned is the number of columns the board held when it was marked.
+pub(crate) const MARK_KANBAN_COLUMNS: &str = r#"() => {
+    const board = document.querySelector('[data-tab-active="true"] .kanban-board-grid');
+    if (!board) return 0;
+    const columns = Array.from(board.children);
+    columns.forEach((column) => { column.__c5t_probe = true; });
+    return columns.length;
+}"#;
+
+/// Reads the board: the grid template it carries, and one entry per column node with the label its
+/// heading prints, the count its badge shows, whether that column is the expanded one, and whether
+/// the node survived [`MARK_KANBAN_COLUMNS`].
+pub(crate) const KANBAN_BOARD_PROBE: &str = r#"() => {
+    const board = document.querySelector('[data-tab-active="true"] .kanban-board-grid');
+    if (!board) return { present: false, grid: '', columns: [] };
+    const columns = Array.from(board.children).map((column) => {
+        const heading = column.querySelector('h3 span');
+        const badge = column.querySelector('h3 span span');
+        const toggle = column.querySelector('h3 button');
+        return {
+            label: heading ? (heading.textContent || '').trim() : '',
+            badge: badge ? (badge.textContent || '').trim() : '',
+            expanded: toggle !== null && toggle.getAttribute('aria-label') === 'Collapse column',
+            survived: column.__c5t_probe === true,
+        };
+    });
+    return { present: true, grid: board.style.getPropertyValue('--kanban-grid-cols').trim(), columns: columns };
+}"#;
+
+/// Reads the open task detail surface: how many paint, and the task its left pane marks selected.
+///
+/// A closed surface is `display: none`, and its panes keep the last selection they rendered, so the
+/// selected id is read only while a surface paints.
+pub(crate) const TASK_DIALOG_PROBE: &str = r#"() => {
+    const surfaces = Array.from(document.querySelectorAll('[data-surface="task-detail"]'));
+    const open = surfaces.filter((surface) => getComputedStyle(surface).display !== 'none');
+    const shown = open[0];
+    const selection = shown ? shown.querySelector('[data-task-id][data-selected="true"]') : null;
+    return {
+        surfaces: surfaces.length,
+        open: open.length,
+        selected: selection ? selection.getAttribute('data-task-id') || '' : '',
+    };
+}"#;
+
 /// The kanban column state [`KANBAN_COLUMN_PROBE`] returns.
 #[derive(Debug, Deserialize)]
 pub(crate) struct KanbanColumnProbe {
@@ -122,6 +188,31 @@ pub(crate) struct OrphanGroupProbe {
     pub(crate) mini: String,
     pub(crate) above: bool,
     pub(crate) cards: Vec<String>,
+}
+
+/// The board state [`KANBAN_BOARD_PROBE`] returns.
+#[derive(Debug, Deserialize)]
+pub(crate) struct KanbanBoardProbe {
+    pub(crate) present: bool,
+    pub(crate) grid: String,
+    pub(crate) columns: Vec<KanbanColumnNodeProbe>,
+}
+
+/// One column node of the board, as [`KANBAN_BOARD_PROBE`] reads it.
+#[derive(Debug, Deserialize)]
+pub(crate) struct KanbanColumnNodeProbe {
+    pub(crate) label: String,
+    pub(crate) badge: String,
+    pub(crate) expanded: bool,
+    pub(crate) survived: bool,
+}
+
+/// The task detail surface state [`TASK_DIALOG_PROBE`] returns.
+#[derive(Debug, Deserialize)]
+pub(crate) struct TaskDialogProbe {
+    pub(crate) surfaces: usize,
+    pub(crate) open: usize,
+    pub(crate) selected: String,
 }
 
 /// The routed-area state [`ROUTES_PROBE`] returns.
@@ -425,6 +516,34 @@ pub(crate) async fn kanban_column_probe(page: &Page, label: &str) -> KanbanColum
     page.evaluate(KANBAN_COLUMN_PROBE, Some(&label))
         .await
         .expect("the page should report the kanban column")
+}
+
+/// Marks every kanban column node, and reports how many the board held.
+pub(crate) async fn mark_kanban_columns(page: &Page) -> usize {
+    page.evaluate(MARK_KANBAN_COLUMNS, None::<&()>)
+        .await
+        .expect("the page should mark the kanban columns")
+}
+
+/// Reads the kanban board in one round trip.
+pub(crate) async fn board_probe(page: &Page) -> KanbanBoardProbe {
+    page.evaluate(KANBAN_BOARD_PROBE, None::<&()>)
+        .await
+        .expect("the page should report the kanban board")
+}
+
+/// Toggles one kanban column, and reports whether the column carried a control to toggle.
+pub(crate) async fn toggle_kanban_column(page: &Page, label: &str) -> bool {
+    page.evaluate(TOGGLE_KANBAN_COLUMN, Some(&label))
+        .await
+        .expect("the page should toggle the kanban column")
+}
+
+/// Reads the task detail surface in one round trip.
+pub(crate) async fn task_dialog_probe(page: &Page) -> TaskDialogProbe {
+    page.evaluate(TASK_DIALOG_PROBE, None::<&()>)
+        .await
+        .expect("the page should report the task detail surface")
 }
 
 /// The ids of one assertion, ordered, so a pin compares membership and not the page order.

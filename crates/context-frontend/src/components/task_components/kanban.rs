@@ -6,15 +6,13 @@ use crate::models::Task;
 use crate::tabs::should_refetch;
 
 use super::card::{MiniParentCard, TaskCard};
-use super::detail::TaskDetailDialog;
 use super::helpers::KANBAN_PAGE_SIZE;
 
 /// The rows one kanban column has loaded, and the writer that records the next page.
 ///
-/// The board owns this value and not the column: a WebSocket task event refetches the board's
-/// stats, which rebuilds the board and with it every column. Keeping the loaded cursor above the
-/// rebuild lets a fresh column re-read the rows the user had loaded instead of collapsing back to
-/// its first page.
+/// The board owns this value and not the column: a column is built by the board, so keeping the
+/// loaded cursor above a column's own build lets a fresh column re-read the range the user had
+/// loaded instead of collapsing back to its first page.
 ///
 /// The cursor names the last row the column loaded. A read anchored at it covers every row above
 /// that one, whatever number of task events inserted rows there between two reads.
@@ -75,10 +73,12 @@ pub fn KanbanColumn(
     status: &'static str,
     label: &'static str,
     list_id: String,
-    total_count: usize,
+    total_count: Signal<usize>,
     expanded: Signal<bool>,
     on_toggle: Callback<()>,
     pages: KanbanLoadedRows,
+    on_open_task: Callback<Task>,
+    on_open_subtask: Callback<Task>,
 ) -> impl IntoView {
     let (tasks, set_tasks) = signal(Vec::<Task>::new());
     let (loading, set_loading) = signal(false);
@@ -86,18 +86,6 @@ pub fn KanbanColumn(
     // narrower than the stats-derived `total_count`, which also counts rows no page of this
     // column can carry.
     let (list_total, set_list_total) = signal(0);
-
-    // Task detail dialog state - store task ID only, not the whole object
-    let (selected_task_id, set_selected_task_id) = signal(String::new());
-    let dialog_open = RwSignal::new(false);
-    let (initial_open_subtask, set_initial_open_subtask) = signal(None::<String>);
-
-    // Reset initial_open_subtask when dialog closes
-    Effect::new(move || {
-        if !dialog_open.get() {
-            set_initial_open_subtask.set(None);
-        }
-    });
 
     // Store list_id in a signal so it can be shared across closures
     let list_id_signal = StoredValue::new(list_id.clone());
@@ -311,34 +299,13 @@ pub fn KanbanColumn(
         }
     };
 
-    // A card opens the task it names; an orphaned subtask opens its parent with the subtask
-    // expanded, because the parent is the task the surface can show in full.
-    let open_task = Callback::new(move |task: Task| {
-        set_selected_task_id.set(task.id.clone());
-        set_initial_open_subtask.set(None);
-        dialog_open.set(true);
-    });
-    let open_subtask = Callback::new(move |clicked: Task| {
-        match clicked.parent_id.clone() {
-            Some(parent_id) => {
-                set_selected_task_id.set(parent_id);
-                set_initial_open_subtask.set(Some(clicked.id.clone()));
-            }
-            None => {
-                set_selected_task_id.set(clicked.id.clone());
-                set_initial_open_subtask.set(None);
-            }
-        }
-        dialog_open.set(true);
-    });
-
     view! {
         <div class=column_class>
             <h3 class="font-semibold text-ctp-text mb-4 flex justify-between items-center gap-2 flex-shrink-0">
                 <span class="truncate min-w-0">{label}</span>
                 <span class="flex items-center gap-1 flex-shrink-0">
                     <span class="text-xs bg-ctp-surface1 px-2 py-1 rounded">
-                        {total_count}
+                        {move || total_count.get()}
                     </span>
                     <button
                         class="hidden xl:inline-flex items-center justify-center w-5 h-5 rounded text-ctp-subtext0 hover:bg-ctp-surface1 hover:text-ctp-text transition-colors"
@@ -366,8 +333,8 @@ pub fn KanbanColumn(
                                 KanbanRow::Parent(task) => view! {
                                     <KanbanTaskCard
                                         task=*task
-                                        on_click=open_task
-                                        on_subtask_click=open_subtask
+                                        on_click=on_open_task
+                                        on_subtask_click=on_open_subtask
                                     />
                                 }
                                     .into_any(),
@@ -378,8 +345,8 @@ pub fn KanbanColumn(
                                     <OrphanSubtaskGroup
                                         parent_id=parent_id
                                         subtasks=subtasks
-                                        on_click=open_task
-                                        on_subtask_click=open_subtask
+                                        on_click=on_open_task
+                                        on_subtask_click=on_open_subtask
                                     />
                                 }
                                     .into_any(),
@@ -398,13 +365,6 @@ pub fn KanbanColumn(
                     })
                 }}
             </div>
-
-            // Task detail dialog
-            <TaskDetailDialog
-                task_id=selected_task_id
-                open=dialog_open
-                initial_open_subtask_id=initial_open_subtask.into()
-            />
         </div>
     }
 }

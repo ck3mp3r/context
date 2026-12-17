@@ -12,8 +12,9 @@ use crate::fixture::{
 };
 use crate::probes::{
     CLEAR_SESSION_PROBE, CLICK_THROUGH_PROBE, ContainerProbe, KANBAN_COLUMN_SCROLL, KEYDOWN_PROBE,
-    KanbanColumnProbe, PillProbe, StripProbe, SurfaceProbe, WRITE_SESSION_PROBE, container_probe,
-    kanban_column_probe, pill_probe, strip_probe, surface_probe,
+    KanbanColumnProbe, PillProbe, StripProbe, SurfaceProbe, TaskDialogProbe, WRITE_SESSION_PROBE,
+    container_probe, kanban_column_probe, pill_probe, strip_probe, surface_probe,
+    task_dialog_probe,
 };
 use crate::static_server::StaticServer;
 use crate::websocket::WebSocketStub;
@@ -65,6 +66,26 @@ pub(crate) async fn wait_for_kanban_column(
         assert!(
             Instant::now() < deadline,
             "the {label} column never reached the expected state: {probe:?}"
+        );
+        thread::sleep(Duration::from_millis(25));
+    }
+}
+
+/// Polls the open task detail surface until `predicate` holds, so its panes have time to render.
+pub(crate) async fn wait_for_task_dialog(
+    page: &Page,
+    what: &str,
+    predicate: impl Fn(&TaskDialogProbe) -> bool,
+) -> TaskDialogProbe {
+    let deadline = Instant::now() + UI_TIMEOUT;
+    loop {
+        let probe = task_dialog_probe(page).await;
+        if predicate(&probe) {
+            return probe;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the task detail surface never showed {what}: {probe:?}"
         );
         thread::sleep(Duration::from_millis(25));
     }
