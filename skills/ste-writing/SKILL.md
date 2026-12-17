@@ -139,6 +139,30 @@ curl -i http://localhost:8080/health
 - A language tag is required: `bash`, `json`, `yaml`, `rust`, `nu`, `markdown`, or `text`.
 - One fence per concern. A command, its output, and the explanation are separate blocks, not one wall of text.
 - Inline backticks are only for identifiers, file paths, or short literal values inside a sentence.
+- A code change always shows a before-and-after block: two fenced `rust` blocks, or one fenced `diff` block, under the file or section that names the change. Never describe a code change as prose ("restructure the match on task.parent_id"). Prose states the reason; the block shows the change.
+
+### 1.11 No AI drifts
+
+Do not drift from the plain statement. These patterns appear in generated text. Each one removes information or hides the actor.
+
+| Drift | Not STE | STE |
+|-------|---------|-----|
+| Inflated significance | "This crucial fix is a testament to the team." | "This fix removes the duplicate row." |
+| "not just X, it is Y" reframe | "It is not just a cache, it is a performance layer." | "It is a cache. It holds the last 100 keys." |
+| Decorative triplet | "fast, reliable, and scalable" | State one property with its number: "replies in less than 500 ms" |
+| Vague attribution | "Studies show that specs fail without code." | Name the source, or delete the claim. |
+| Filler aside | "It is important to note that the column renders twice." | "The column renders twice." |
+
+Write the claim and its evidence, or delete the claim. If a sentence survives the loss of every adjective, keep it. Otherwise rewrite it.
+
+### 1.12 Plain formatting
+
+Format carries no meaning; structure does.
+
+- No bold as emphasis. Bold marks only labels, defined terms, and table headers.
+- No emoji, in any document produced under this skill.
+- A heading is followed by at most two sentences of unbroken prose. A longer section becomes a list, a table, or a subheading.
+- A vertical list needs three or more items. Two related items are one sentence. Five aligned fields are a table.
 
 ## 2. Documentation Rules
 
@@ -181,9 +205,9 @@ Each step: one action, one sentence. Sub-steps for conditional branches.
 
 A developer-ready task is one whose `title` and `description` give a developer agent everything it needs to start coding immediately. The spec author does the research; the developer agent does the implementation.
 
-Write the spec in the task `description` field using the OBJECTIVE → CONTEXT → FILES → PATTERNS → SCOPE → CRITERIA → VERIFICATION structure. The full detail lives in the reference files:
+Write the spec in the task `description` field using the TL;DR → OBJECTIVE → CONTEXT → FILES → PATTERNS → SCOPE → CRITERIA → VERIFICATION structure. The full detail lives in the reference files:
 
-- [references/spec-structure.md](references/spec-structure.md) — section anatomy, field placement (title/description/note/parent/subtask), whitespace rulings, and the 11 spec rules.
+- [references/spec-structure.md](references/spec-structure.md) — section anatomy, field placement (title/description/note/parent/subtask), whitespace rulings, and the 12 spec rules.
 - [references/ears.md](references/ears.md) — EARS notation for acceptance criteria (WHEN/WHILE/WHERE/IF...THEN).
 - [references/invest.md](references/invest.md) — INVEST decomposition, when to break a task into subtasks, and how.
 - [references/quality.md](references/quality.md) — requirements smells and banned words, the quality checklist, and task-set refinement.
@@ -262,6 +286,7 @@ Run this checklist against your text before you finish. Each item is a yes/no qu
 
 ### Task specs only
 - [ ] Objective is one sentence, max 20 words.
+- [ ] TL;DR opens the spec: one sentence, max 20 words.
 - [ ] Scope lists what is included AND excluded.
 - [ ] Each acceptance criterion is testable (true/false after the task).
 - [ ] Each criterion has a corresponding verification step.
@@ -359,3 +384,24 @@ Do **not** load this skill for:
 - Creative writing, marketing copy, or conversational responses.
 - Code comments (follow the codebase's comment style instead). Fenced code blocks in documentation are in scope — see §1.10.
 - Oral communication or chat messages.
+
+## 9. Pressure-Testing This Skill
+
+A rule earns its place only when it changes output. Give each rule this pressure test:
+
+1. Write a pass-criteria checklist for the rule. One checkbox per criterion, each binary.
+2. Produce one sample without the skill (baseline) and one with the skill.
+3. Score both samples against every criterion.
+4. Keep a criterion when the baseline fails it and the skilled sample passes it. Drop a criterion both samples pass; it adds words, not control.
+5. Record the scores next to the rule.
+
+Score line format:
+
+- [ ] <criterion> — baseline: fail/pass; with skill: pass
+
+Criterion that survives the test:
+
+| Criterion | Baseline | With skill |
+|-----------|----------|------------|
+| States the trigger before the behavior | fail | pass |
+| Names the exact file and symbol | fail | pass |
