@@ -192,8 +192,9 @@ pub(crate) const KANBAN_BOARD_PROBE: &str = r#"() => {
     return { present: true, grid: board.style.getPropertyValue('--kanban-grid-cols').trim(), columns: columns };
 }"#;
 
-/// Reads the open task detail surface: how many paint, the task its left pane marks selected, and
-/// the pane's three sections with the geometry that tells pins from scrolling.
+/// Reads the open task detail surface: how many paint, the task its left pane marks selected, the
+/// sidebar's cards with the status badge each prints, and the pane's three sections with the
+/// geometry that tells pins from scrolling.
 ///
 /// A closed surface is `display: none`, and its panes keep the last selection they rendered, so the
 /// selected id is read only while a surface paints.
@@ -211,10 +212,20 @@ pub(crate) const TASK_DIALOG_PROBE: &str = r#"() => {
         ? Array.from(root.querySelectorAll(`[${attribute}]`)).map((node) => node.getAttribute(attribute) || '')
         : [];
     const rect = (node, edge) => (node ? node.getBoundingClientRect()[edge] : 0);
+    const sidebar = shown
+        ? Array.from(shown.querySelectorAll('[data-task-id]')).map((card) => {
+            const badge = card.querySelector('[data-status-badge]');
+            return {
+                id: card.getAttribute('data-task-id') || '',
+                badge: badge ? (badge.textContent || '').trim() : '',
+            };
+        })
+        : [];
     return {
         surfaces: surfaces.length,
         open: open.length,
         selected: selection ? selection.getAttribute('data-task-id') || '' : '',
+        sidebar: sidebar,
         pane: pane !== null,
         band: band !== null,
         sections: tokens(shown, 'data-task-detail-section'),
@@ -240,6 +251,13 @@ pub(crate) const SCROLL_TASK_DESCRIPTION: &str = r#"() => {
     if (!scroller) return 0;
     scroller.scrollTop = scroller.scrollHeight;
     return scroller.scrollTop;
+}"#;
+
+/// Counts the status badges the board's own cards paint, so a scenario can pin that the detail
+/// sidebar carries them and the board behind it does not.
+pub(crate) const BOARD_STATUS_BADGE_PROBE: &str = r#"() => {
+    const board = document.querySelector('[data-tab-active="true"] .kanban-board-grid');
+    return board ? board.querySelectorAll('[data-status-badge]').length : 0;
 }"#;
 
 /// The kanban column state [`KANBAN_COLUMN_PROBE`] returns.
@@ -293,6 +311,7 @@ pub(crate) struct TaskDialogProbe {
     pub(crate) surfaces: usize,
     pub(crate) open: usize,
     pub(crate) selected: String,
+    pub(crate) sidebar: Vec<TaskDialogCardProbe>,
     pub(crate) pane: bool,
     pub(crate) band: bool,
     pub(crate) sections: Vec<String>,
@@ -306,6 +325,14 @@ pub(crate) struct TaskDialogProbe {
     pub(crate) band_bottom: f64,
     pub(crate) scrolled: f64,
     pub(crate) scroll_range: f64,
+}
+
+/// One card of the task detail sidebar: the task it names and the status badge it prints, which is
+/// empty when the card carries none.
+#[derive(Debug, Deserialize)]
+pub(crate) struct TaskDialogCardProbe {
+    pub(crate) id: String,
+    pub(crate) badge: String,
 }
 
 /// The routed-area state [`ROUTES_PROBE`] returns.
@@ -658,6 +685,13 @@ pub(crate) async fn task_dialog_probe(page: &Page) -> TaskDialogProbe {
     page.evaluate(TASK_DIALOG_PROBE, None::<&()>)
         .await
         .expect("the page should report the task detail surface")
+}
+
+/// Counts the status badges the board's own cards paint.
+pub(crate) async fn board_status_badges(page: &Page) -> usize {
+    page.evaluate(BOARD_STATUS_BADGE_PROBE, None::<&()>)
+        .await
+        .expect("the page should report the board's status badges")
 }
 
 /// The ids of one assertion, ordered, so a pin compares membership and not the page order.

@@ -102,6 +102,16 @@ pub(crate) fn record_by_path(path: &str, query: &str) -> Option<String> {
     if path == format!("tasks/{TASK_ID}") {
         return Some(task_detail_record());
     }
+    // The inline column's parent opens its task detail surface from the card it renders, so the
+    // dialog's own fetch of that task answers with the row the column carries.
+    if path == format!("tasks/{INLINE_PARENT_ID}") {
+        return Some(inline_task_record(
+            INLINE_PARENT_ID,
+            None,
+            "E2E Inline Parent",
+            "2026-01-01 00:08:00",
+        ));
+    }
     if let Some(body) = column_row_by_path(path) {
         return Some(body);
     }
@@ -537,24 +547,32 @@ pub(crate) fn inline_column_page() -> String {
 
 /// The page one parent's own query answers: the subtasks of the inline column's parent, and no row
 /// for any other parent.
+///
+/// The column's own cards ask for the status they hold, and get the two subtasks the page carries in
+/// it. The task detail dialog asks for every status, and gets the same two rows as the API serves
+/// them: one `in_progress`, one `todo`. The board hides the `todo` row behind the status its parent
+/// card passes, so the two views read one fixture, and a badge that copies its parent's status is
+/// told apart from one that reads its own card's.
 pub(crate) fn subtask_page(parent_id: &str, status: Option<&str>) -> String {
     if parent_id != INLINE_PARENT_ID {
         return empty_page();
     }
-    if status.is_some_and(|asked| asked != "in_progress") {
-        return empty_page();
-    }
+    let statuses = match status {
+        None => ["in_progress", "todo"],
+        Some("in_progress") => ["in_progress", "in_progress"],
+        Some(_) => return empty_page(),
+    };
     let items = [
-        inline_task_record(
+        inline_subtask_record(
             INLINE_FIRST_ID,
-            Some(INLINE_PARENT_ID),
             "E2E Inline First",
+            statuses[0],
             "2026-01-01 00:07:00",
         ),
-        inline_task_record(
+        inline_subtask_record(
             INLINE_SECOND_ID,
-            Some(INLINE_PARENT_ID),
             "E2E Inline Second",
+            statuses[1],
             "2026-01-01 00:06:00",
         ),
     ];
@@ -572,12 +590,28 @@ pub(crate) fn inline_task_record(
     title: &str,
     updated_at: &str,
 ) -> String {
+    inline_record(id, parent_id, title, "in_progress", updated_at)
+}
+
+/// One subtask of the inline column's parent, in the status the query serves it in.
+fn inline_subtask_record(id: &str, title: &str, status: &str, updated_at: &str) -> String {
+    inline_record(id, Some(INLINE_PARENT_ID), title, status, updated_at)
+}
+
+/// One record of the inline column, in the status the query serves it in.
+fn inline_record(
+    id: &str,
+    parent_id: Option<&str>,
+    title: &str,
+    status: &str,
+    updated_at: &str,
+) -> String {
     let parent = match parent_id {
         Some(parent_id) => format!("\"{parent_id}\""),
         None => "null".to_string(),
     };
     format!(
-        "{{\"id\":\"{id}\",\"list_id\":\"{TASK_LIST_ID}\",\"parent_id\":{parent},\"title\":\"{title}\",\"description\":null,\"status\":\"in_progress\",\"priority\":3,\"tags\":[\"e2e\"],\"external_refs\":[],\"created_at\":\"2026-01-01 00:00:00\",\"updated_at\":\"{updated_at}\"}}"
+        "{{\"id\":\"{id}\",\"list_id\":\"{TASK_LIST_ID}\",\"parent_id\":{parent},\"title\":\"{title}\",\"description\":null,\"status\":\"{status}\",\"priority\":3,\"tags\":[\"e2e\"],\"external_refs\":[],\"created_at\":\"2026-01-01 00:00:00\",\"updated_at\":\"{updated_at}\"}}"
     )
 }
 

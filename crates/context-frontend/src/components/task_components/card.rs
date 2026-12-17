@@ -207,10 +207,13 @@ pub fn TaskCard(
                                 }
                             })}
 
-                        // Show status badge for inline subtasks
+                        // Show the card's own status, for the callers that ask for it
                         {show_status_badge.then(|| {
                             view! {
-                                <span class=format!("text-xs px-1.5 py-0.5 rounded font-medium {}", status_badge_color(&task.status))>
+                                <span
+                                    class=format!("text-xs px-1.5 py-0.5 rounded font-medium {}", status_badge_color(&task.status))
+                                    data-status-badge=""
+                                >
                                     {status_badge_label(&task.status)}
                                 </span>
                             }

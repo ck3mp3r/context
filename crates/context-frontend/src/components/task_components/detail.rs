@@ -312,6 +312,7 @@ pub fn TaskDetailDialog(
                                 <TaskCard
                                     task=entry
                                     show_subtasks_inline=false
+                                    show_status_badge=true
                                     on_click=Callback::new(
                                         move |clicked: Task| selected_task_id.set(clicked.id),
                                     )
@@ -343,6 +344,7 @@ pub fn TaskDetailDialog(
                                                         <TaskCard
                                                             task=child
                                                             show_subtasks_inline=false
+                                                            show_status_badge=true
                                                             on_click=Callback::new(
                                                                 move |clicked: Task| {
                                                                     selected_task_id.set(clicked.id)
