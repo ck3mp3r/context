@@ -245,21 +245,22 @@ pub fn TaskListContent(task_list: Signal<TaskList>) -> impl IntoView {
     let ws_updates = crate::websocket::use_websocket_updates();
 
     // Watch for WebSocket task updates and trigger stats refetch. The stats cover one task list, and
-    // a task message names no list, so the message matches by kind; loaded data is the other half of
-    // the gate (decision 15).
+    // the message names the list it changed, so an event of another list leaves these badges alone;
+    // loaded data is the other half of the gate (decision 15).
     Effect::new(move || {
         use crate::models::UpdateMessage;
         let Some(update) = ws_updates.get() else {
             return;
         };
-        let matches = matches!(
-            update,
-            UpdateMessage::TaskCreated { .. }
-                | UpdateMessage::TaskUpdated { .. }
-                | UpdateMessage::TaskDeleted { .. }
-        );
-        if should_refetch(stats_data.get_untracked().is_some(), false, matches) {
-            web_sys::console::log_1(&"Task updated via WebSocket, refetching stats...".into());
+        let list_id = task_list.get_untracked().id;
+        let event_list = match &update {
+            UpdateMessage::TaskCreated { list_id, .. }
+            | UpdateMessage::TaskUpdated { list_id, .. }
+            | UpdateMessage::TaskDeleted { list_id, .. } => Some(list_id),
+            _ => None,
+        };
+        let names_this_list = event_list.is_some_and(|event_list| *event_list == list_id);
+        if should_refetch(stats_data.get_untracked().is_some(), false, names_this_list) {
             set_stats_refetch_trigger.update(|n| *n = n.wrapping_add(1));
         }
     });
@@ -276,7 +277,12 @@ pub fn TaskListContent(task_list: Signal<TaskList>) -> impl IntoView {
             let result = task_lists::get_stats(&id).await;
             let loaded = result.is_ok();
             set_stats_data.set(Some(result));
-            board_mounted.set(loaded || board_mounted.get_untracked());
+            // The board mounts on the first answer it can use and stays mounted. Writing the flag it
+            // already holds would run the board's block again, and a column built again reads its
+            // rows again: one answer per task event would refetch the whole board.
+            if loaded && !board_mounted.get_untracked() {
+                board_mounted.set(true);
+            }
         });
     });
 

@@ -7,8 +7,8 @@ use playwright_rs::Page;
 use playwright_rs::expect;
 
 use crate::fixture::{
-    ANNOUNCE_RETRY, BOGUS_ID, PROJECT_ID, PROJECT_TITLE, SECOND_PROJECT_ID, SECOND_PROJECT_TITLE,
-    SESSION_KEY, UI_TIMEOUT,
+    ANNOUNCE_RETRY, BOGUS_ID, BOOT_TIMEOUT, PROJECT_ID, PROJECT_TITLE, SECOND_PROJECT_ID,
+    SECOND_PROJECT_TITLE, SESSION_KEY, TASK_LIST_ID, UI_TIMEOUT,
 };
 use crate::probes::{
     CLEAR_SESSION_PROBE, CLICK_THROUGH_PROBE, ContainerProbe, KANBAN_COLUMN_SCROLL, KEYDOWN_PROBE,
@@ -33,6 +33,48 @@ pub(crate) async fn wait_for_open_surface(page: &Page, name: &str) -> SurfacePro
         );
         thread::sleep(Duration::from_millis(25));
     }
+}
+
+/// Opens the fixture board: the project card, its task lists panel, and the fixture task list's tab.
+pub(crate) async fn open_fixture_board(page: &Page, origin: &str) {
+    clear_session(page).await;
+    page.goto(origin, None)
+        .await
+        .expect("the SPA origin should load");
+    expect(page.locator("[data-page=\"projects\"]"))
+        .with_timeout(BOOT_TIMEOUT)
+        .to_be_visible()
+        .await
+        .expect("the Projects page should render");
+    page.locator(format!("[data-project-card=\"{PROJECT_ID}\"]"))
+        .first()
+        .click(None)
+        .await
+        .expect("the project card should open its tab");
+    wait_for_container(page, "the project tab open", |probe| {
+        probe.wrappers == 1 && probe.active_view == "project"
+    })
+    .await;
+    page.locator("[data-tab-active=\"true\"] [data-panel=\"task-lists\"]")
+        .click(None)
+        .await
+        .expect("the Task Lists pill should be clickable");
+    let task_list_card = page.locator(format!(
+        "[data-tab-active=\"true\"] [data-task-list-card=\"{TASK_LIST_ID}\"]",
+    ));
+    expect(task_list_card.clone())
+        .with_timeout(UI_TIMEOUT)
+        .to_be_visible()
+        .await
+        .expect("the task lists panel should list the fixture task list");
+    task_list_card
+        .click(None)
+        .await
+        .expect("the task list card should open its child tab");
+    wait_for_container(page, "the task list tab open", |probe| {
+        probe.wrappers == 2 && probe.active_view == "task-list"
+    })
+    .await;
 }
 
 /// Waits until no surface paints.
@@ -196,35 +238,34 @@ pub(crate) fn announce_update(
     }
 }
 
-/// Announces one task update and resends it until a column answers with a refetch of that path.
+/// Announces one task event and resends it until the board answers with a stats fetch.
 ///
-/// A frame handed to a socket the page has abandoned is lost with no error and no retry, so one
-/// announcement can leave a column without the refetch the pins expect. Re-announcing a task event
-/// is safe: a column holds no state about it beyond the fetch it triggers.
-pub(crate) fn announce_task_update(
+/// A task event always refetches the board's stats, so that fetch is the witness that the frame
+/// reached the app: the stub writes fire-and-forget, and a frame handed to a socket the page has
+/// abandoned is lost with no error and no retry. Re-announcing a task event is safe — a column
+/// places the row it names, and placing it twice leaves it where the first announcement put it.
+pub(crate) fn announce_task_event(
     server: &StaticServer,
     socket: &WebSocketStub,
-    tasks_path: &str,
-    needle: &str,
-    task_id: &str,
+    stats_path: &str,
+    frame: &str,
 ) {
-    let answered = server.api_calls_containing(tasks_path, needle) + 1;
-    let frame = format!("{{\"type\":\"TaskUpdated\",\"data\":{{\"task_id\":\"{task_id}\"}}}}");
+    let answered = server.api_calls(stats_path) + 1;
     let deadline = Instant::now() + UI_TIMEOUT;
     let mut attempts = 0usize;
     let mut unwritten = 0usize;
-    while server.api_calls_containing(tasks_path, needle) < answered {
+    while server.api_calls(stats_path) < answered {
         assert!(
             Instant::now() < deadline,
-            "no column refetched after {attempts} task announcement(s), and {unwritten} of them \
-             could not be written"
+            "the board never refetched {stats_path} after {attempts} task announcement(s), and \
+             {unwritten} of them could not be written"
         );
-        if socket.write_frame(&frame).is_err() {
+        if socket.write_frame(frame).is_err() {
             unwritten += 1;
         }
         attempts += 1;
         let retry = Instant::now() + ANNOUNCE_RETRY;
-        while Instant::now() < retry && server.api_calls_containing(tasks_path, needle) < answered {
+        while Instant::now() < retry && server.api_calls(stats_path) < answered {
             thread::sleep(Duration::from_millis(25));
         }
     }

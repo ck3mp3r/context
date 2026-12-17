@@ -110,27 +110,21 @@ pub(crate) const PAGED_COLUMN_STATS: usize = PAGED_COLUMN_ROWS + 2;
 /// The columns a kanban board renders: one per task status.
 pub(crate) const KANBAN_COLUMN_COUNT: usize = 6;
 
-/// The rows that leave the paged column when the drift switch is on: a task event that moves two
-/// rows out of the column, so every row below them moves up by two.
-pub(crate) const PAGED_COLUMN_DRIFT_ROWS: usize = 2;
+/// The label of the kanban column that holds the one fixture task, so a status move has a source.
+pub(crate) const TODO_COLUMN_LABEL: &str = "Todo";
+
+/// The label of the kanban column the fixture serves no row of its own status to.
+pub(crate) const DONE_COLUMN_LABEL: &str = "Done";
+
+/// The row of the paged column a task event promotes to the top priority, so the column's own order
+/// puts it first and a pin reads the move without a fetch.
+pub(crate) const PROMOTED_ROW: usize = 10;
 
 /// The label of the kanban column whose list endpoint answers a long run of rows.
 pub(crate) const WINDOW_COLUMN_LABEL: &str = "Cancelled";
 
 /// The rows the window column's list query reports, and the count its stats record carries.
 pub(crate) const WINDOW_COLUMN_ROWS: usize = 72;
-
-/// The rows the window column holds once the user loads its second page.
-pub(crate) const WINDOW_COLUMN_LOADED_ROWS: usize = 2 * COLUMN_PAGE_SIZE;
-
-/// The bumped rows the window column's drift switch puts ahead of its own rows, so every row below
-/// them moves down by two.
-pub(crate) const WINDOW_COLUMN_BUMPED_ROWS: usize = 2;
-
-/// The flood rows the window column's flood switch puts ahead of its own rows: more than the window
-/// a refetch reads when it counts rows from the top, so such a read cannot reach a row a reader
-/// loaded.
-pub(crate) const WINDOW_COLUMN_FLOODED_ROWS: usize = 80;
 
 /// The priority every row of the paged column carries, so its `priority asc` order falls to the id
 /// tiebreaker.

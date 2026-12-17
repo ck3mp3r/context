@@ -40,7 +40,7 @@ pub struct TaskList {
 }
 
 /// Task response from API
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Task {
     pub id: String,
     pub list_id: String,
@@ -334,14 +334,29 @@ pub enum UpdateMessage {
     },
 
     // Tasks
+    //
+    // A task event names the row it is about: the list it sits in, the status that column serves, and
+    // the parent whose card holds it. A created or updated task carries the row itself, so a column
+    // places it from the message instead of reading it back.
     TaskCreated {
         task_id: String,
+        list_id: String,
+        status: String,
+        parent_id: Option<String>,
+        task: Task,
     },
     TaskUpdated {
         task_id: String,
+        list_id: String,
+        status: String,
+        parent_id: Option<String>,
+        task: Task,
     },
     TaskDeleted {
         task_id: String,
+        list_id: String,
+        status: String,
+        parent_id: Option<String>,
     },
 
     // Updater

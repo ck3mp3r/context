@@ -28,6 +28,7 @@ mod scenario_bars;
 mod scenario_boot;
 mod scenario_chrome;
 mod scenario_kanban;
+mod scenario_kanban_refresh;
 mod scenario_session;
 mod scenario_strip;
 mod scenario_surfaces;

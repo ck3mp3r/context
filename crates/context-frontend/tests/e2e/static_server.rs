@@ -10,9 +10,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use crate::fixture::{API_PREFIX, UI_TIMEOUT, WS_PATH};
+use crate::fixture::{API_PREFIX, WS_PATH};
 use crate::stub_data::route;
 use crate::update_stub::UpdateStub;
 use crate::websocket::{WebSocketSlot, WebSocketStub};
@@ -28,10 +28,6 @@ pub(crate) struct StaticServer {
     requests: Arc<Mutex<Vec<String>>>,
     /// The mutable update stub: the pill re-reads `/update/status` after every announcement.
     update: Arc<UpdateStub>,
-    /// The row order the paged kanban column serves.
-    drift: Arc<RowDrift>,
-    /// The responses the harness parks, while it holds them.
-    hold: Arc<HoldStub>,
     /// The page's websocket, answered from this server's own listener.
     socket: WebSocketSlot,
     shutdown: Arc<AtomicBool>,
@@ -55,18 +51,10 @@ impl StaticServer {
         let log = Arc::clone(&requests);
         let update = Arc::new(UpdateStub::new());
         let stub = Arc::clone(&update);
-        let drift = Arc::new(RowDrift::default());
-        let rows = Arc::clone(&drift);
-        let hold = Arc::new(HoldStub::new());
-        let parked = Arc::clone(&hold);
         let socket = WebSocketSlot::new();
         let slot = socket.clone();
         let thread = thread::spawn(move || {
-            let stubs = Stubs {
-                update: &stub,
-                drift: &rows,
-                hold: &parked,
-            };
+            let stubs = Stubs { update: &stub };
             accept_loop(listener, &dist, &log, stubs, &stop, &slot)
         });
 
@@ -74,8 +62,6 @@ impl StaticServer {
             addr,
             requests,
             update,
-            drift,
-            hold,
             socket,
             shutdown,
             thread: Some(thread),
@@ -106,45 +92,6 @@ impl StaticServer {
     /// Re-stub the answer `POST /update/restart` gives.
     pub(crate) fn set_restart_status(&self, status: u16) {
         self.update.set_restart_status(status);
-    }
-
-    /// Moves the row order the paged column serves, or puts it back.
-    pub(crate) fn set_paged_row_drift(&self, moved: bool) {
-        self.drift.set(moved);
-    }
-
-    /// Puts the window column's bumped rows ahead of its own rows, or takes them away.
-    pub(crate) fn set_window_row_drift(&self, bumped: bool) {
-        self.drift.set_bumped(bumped);
-    }
-
-    /// Puts the window column's flood rows ahead of its own rows, or takes them away.
-    pub(crate) fn set_window_flood(&self, flooded: bool) {
-        self.drift.set_flooded(flooded);
-    }
-
-    /// Parks every response to a request whose target carries `needle`, until the harness releases
-    /// them.
-    pub(crate) fn hold_responses(&self, needle: &str) {
-        self.hold.arm(needle);
-    }
-
-    /// Waits until the stub parks one response that carries `needle`, so a scenario moves the row
-    /// order only once the body it needs is built.
-    pub(crate) fn wait_for_held_response(&self, needle: &str) {
-        let deadline = Instant::now() + UI_TIMEOUT;
-        while self.hold.parked(needle) == 0 {
-            assert!(
-                Instant::now() < deadline,
-                "the stub never parked a response carrying {needle}"
-            );
-            thread::sleep(Duration::from_millis(25));
-        }
-    }
-
-    /// Answers every response the stub parked for `needle`.
-    pub(crate) fn release_held_responses(&self, needle: &str) {
-        self.hold.release(needle);
     }
 
     pub(crate) fn origin(&self) -> String {
@@ -251,10 +198,6 @@ pub(crate) fn serve_connection(
     }
 
     let response = route(&head.target, dist, stubs);
-    if let Some(needle) = stubs.hold.needle_for(&head.target) {
-        stubs.hold.park(needle, stream, response);
-        return;
-    }
     write_response(&mut stream, response);
     close_gracefully(&mut stream);
 }
@@ -420,152 +363,9 @@ pub(crate) fn static_response(dist: &Path, path: &str) -> Response {
     Response::file(&index)
 }
 
-/// The row orders the kanban stub serves over time, and the switches that move them.
-///
-/// A switch stands for a task event between two fetches of one column. The paged column's moves two
-/// rows out of the column, so every row below them moves up by two: a page whose body was built
-/// before the move then carries a row that a refetch reads after it. The window column's puts two
-/// bumped rows at the top instead, so every row below them moves down by two, and the last rows a
-/// reader loaded fall past the edge of a window as wide as the loaded rows. Its flood switch puts
-/// more rows at the top than such a window is wide, so no count of rows reaches the loaded ones.
-#[derive(Default)]
-pub(crate) struct RowDrift {
-    moved: AtomicBool,
-    bumped: AtomicBool,
-    flooded: AtomicBool,
-}
-
-impl RowDrift {
-    /// Moves the paged column's row order, or puts it back.
-    pub(crate) fn set(&self, moved: bool) {
-        self.moved.store(moved, Ordering::Relaxed);
-    }
-
-    /// Whether the paged column serves its moved row order.
-    pub(crate) fn moved(&self) -> bool {
-        self.moved.load(Ordering::Relaxed)
-    }
-
-    /// Puts the window column's bumped rows at the top of its order, or takes them away.
-    pub(crate) fn set_bumped(&self, bumped: bool) {
-        self.bumped.store(bumped, Ordering::Relaxed);
-    }
-
-    /// Whether the window column serves its bumped row order.
-    pub(crate) fn bumped(&self) -> bool {
-        self.bumped.load(Ordering::Relaxed)
-    }
-
-    /// Puts the window column's flood rows at the top of its order, or takes them away.
-    pub(crate) fn set_flooded(&self, flooded: bool) {
-        self.flooded.store(flooded, Ordering::Relaxed);
-    }
-
-    /// Whether the window column serves its flooded row order.
-    pub(crate) fn flooded(&self) -> bool {
-        self.flooded.load(Ordering::Relaxed)
-    }
-}
-
-/// The responses the harness parks, so a scenario can choose the order two answers arrive in.
-///
-/// A parked response keeps the body `route` built when its request arrived, which is what lets the
-/// two snapshots differ. The connection leaves the accept loop with it, so the rest of the page
-/// keeps loading while one response waits. A needle stays armed until the harness takes it back, so
-/// every request that carries it parks: a message the app handles twice parks twice.
-#[derive(Default)]
-pub(crate) struct HoldStub {
-    /// The request-target needles whose responses are parked.
-    armed: Mutex<Vec<String>>,
-    /// The parked connections and the responses they are still owed, by needle.
-    parked: Mutex<Vec<Parked>>,
-}
-
-/// One parked connection and the response it is waiting for.
-pub(crate) struct Parked {
-    needle: String,
-    stream: TcpStream,
-    response: Response,
-}
-
-impl HoldStub {
-    pub(crate) fn new() -> Self {
-        Self::default()
-    }
-
-    /// Parks every response to a request whose target carries `needle`.
-    pub(crate) fn arm(&self, needle: &str) {
-        self.armed
-            .lock()
-            .expect("the hold stub's needles should not be poisoned")
-            .push(needle.to_string());
-    }
-
-    /// The armed needle this request carries, when the harness holds its response.
-    pub(crate) fn needle_for(&self, target: &str) -> Option<String> {
-        self.armed
-            .lock()
-            .expect("the hold stub's needles should not be poisoned")
-            .iter()
-            .find(|needle| target.contains(needle.as_str()))
-            .cloned()
-    }
-
-    /// Parks one response the harness holds, with the connection it belongs to.
-    pub(crate) fn park(&self, needle: String, stream: TcpStream, response: Response) {
-        self.parked
-            .lock()
-            .expect("the hold stub's parked responses should not be poisoned")
-            .push(Parked {
-                needle,
-                stream,
-                response,
-            });
-    }
-
-    /// How many responses one needle holds, so a scenario waits for the body it needs.
-    pub(crate) fn parked(&self, needle: &str) -> usize {
-        self.parked
-            .lock()
-            .map(|parked| parked.iter().filter(|held| held.needle == needle).count())
-            .unwrap_or_default()
-    }
-
-    /// Answers every response one needle parked, and closes their connections.
-    pub(crate) fn release(&self, needle: &str) {
-        let released = {
-            let Ok(mut parked) = self.parked.lock() else {
-                return;
-            };
-            let mut released = Vec::new();
-            let mut kept = Vec::new();
-            for held in parked.drain(..) {
-                if held.needle == needle {
-                    released.push(held);
-                } else {
-                    kept.push(held);
-                }
-            }
-            *parked = kept;
-            released
-        };
-
-        for held in released {
-            let mut stream = held.stream;
-            write_response(&mut stream, held.response);
-            close_gracefully(&mut stream);
-        }
-    }
-}
-
-/// The stubs one served request reads: the answers the harness re-stubs while a scenario runs, and
-/// the responses it parks.
+/// The stubs one served request reads: the answers the harness re-stubs while a scenario runs.
 #[derive(Clone, Copy)]
 pub(crate) struct Stubs<'a> {
     /// The mutable update stub: the pill re-reads `/update/status` after every announcement.
     pub(crate) update: &'a UpdateStub,
-    /// The row order the paged kanban column serves.
-    pub(crate) drift: &'a RowDrift,
-    /// The responses the harness holds back.
-    pub(crate) hold: &'a HoldStub,
 }

@@ -16,6 +16,9 @@ pub fn TaskCard(
     #[prop(optional)] on_click: Option<Callback<Task>>,
     #[prop(optional)] on_subtask_click: Option<Callback<Task>>,
     #[prop(optional, default = false)] show_status_badge: bool,
+    /// Bumped when this card's subtasks changed, so its count and its list read them again.
+    #[prop(optional, default = Signal::derive(|| 0u32))]
+    subtask_refresh: Signal<u32>,
 ) -> impl IntoView {
     let priority_color = match task.priority {
         Some(1) => "border-l-ctp-red",
@@ -32,6 +35,8 @@ pub fn TaskCard(
     let list_id = task.list_id.clone();
 
     Effect::new(move || {
+        // A bump means the subtasks under this card changed, so the count reads them again.
+        let _ = subtask_refresh.get();
         let task_id = task_id.clone();
         let list_id = list_id.clone();
         spawn_local(async move {
@@ -186,6 +191,7 @@ pub fn TaskCard(
                                 task_id=task_id_for_list.clone()
                                 list_id=list_id_for_list.clone()
                                 parent_status=task_status_for_list.clone()
+                                refresh=subtask_refresh
                                 on_subtask_click=callback
                             />
                         }.into_any(),
@@ -194,6 +200,7 @@ pub fn TaskCard(
                                 task_id=task_id_for_list.clone()
                                 list_id=list_id_for_list.clone()
                                 parent_status=task_status_for_list.clone()
+                                refresh=subtask_refresh
                             />
                         }.into_any(),
                     }
@@ -211,6 +218,9 @@ pub fn SubtaskList(
     #[prop(into)] list_id: String,
     #[prop(into)] parent_status: String,
     #[prop(optional)] on_subtask_click: Option<Callback<Task>>,
+    /// Bumped when the subtasks under this parent changed, so the list reads them again.
+    #[prop(optional, default = Signal::derive(|| 0u32))]
+    refresh: Signal<u32>,
 ) -> impl IntoView {
     let (subtasks, set_subtasks) = signal(Vec::<Task>::new());
     let (loading, set_loading) = signal(true);
@@ -220,8 +230,9 @@ pub fn SubtaskList(
     let list_id_for_fetch = list_id.clone();
     let parent_status_for_fetch = parent_status.clone();
 
-    // Fetch subtasks on mount - only those matching parent's status
+    // Fetch subtasks on mount, and again on a bump - only those matching parent's status
     Effect::new(move || {
+        let _ = refresh.get();
         let task_id = task_id_for_fetch.clone();
         let list_id = list_id_for_fetch.clone();
         let parent_status = parent_status_for_fetch.clone();
