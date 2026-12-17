@@ -27,6 +27,9 @@ Additional banned words:
 | `reasonable` | Subjective | State the threshold or limit. |
 | `as needed` | When is it needed? | State the trigger condition. |
 | `if necessary` | Who decides necessity? | State the condition or remove. |
+| `crucial`, `testament to` | Inflated significance | State the fact (SKILL.md §1.11). |
+| `studies show` | Vague attribution | Name the source or delete the claim. |
+| `it is important to note` | Filler aside | Delete it. State the thing. |
 
 ## Quality Checklist
 
@@ -44,13 +47,17 @@ Before transitioning a task to `todo`, verify it passes this checklist. Each ite
 **Spec completeness**
 - [ ] OBJECTIVE is one sentence, max 20 words, names actor + action + result
 - [ ] CONTEXT includes all facts the agent needs (current behavior, root cause for bugs, constraints, dependencies) — no research required
-- [ ] FILES lists exact paths with line numbers, what is at each location, and what changes or stays the same
+- [ ] FILES is a table (File | Symbol/region | What changes); symbols over line numbers, line numbers only as optional hints
 - [ ] PATTERNS lists every convention (error types, test macros, response formats, naming, imports, module structure, route registration)
 - [ ] SCOPE lists what is included AND what is excluded
 - [ ] CRITERIA uses EARS notation for every criterion, with exact system names from the codebase
-- [ ] For bugfix tasks: criteria include defect, fix, and regression prevention (SHALL CONTINUE TO)
+- [ ] For bugfix tasks: criteria cover fix and regression prevention (SHALL CONTINUE TO); the defect lives once in CONTEXT
 - [ ] VERIFICATION gives one exact command per criterion
 - [ ] For bugfix tasks: verification includes reproduce, fix, and no-regression steps
+- [ ] TL;DR opens the spec: one sentence, max 20 words
+- [ ] Each code change carries a fenced before-and-after block; no code change described as prose
+- [ ] For bugfix tasks: the defect is stated once in CONTEXT; CRITERIA and VERIFICATION reference it, no defect criterion
+- [ ] The spec favors tables and code; a draft over ~100 lines of prose is decomposed, not compressed
 
 **Spec quality**
 - [ ] No subjective language, ambiguous adverbs, or superlatives
