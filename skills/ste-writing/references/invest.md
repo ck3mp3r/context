@@ -9,6 +9,7 @@ A task that can be completed by a developer agent in one session is the right si
 - The description would exceed ~7,000 characters. Estimate the length before writing the full spec.
 - More than 8 acceptance criteria. Each criterion adds implementation and test work. Split by concern.
 - Fixes a bug AND adds a feature. These are different concerns. Separate them.
+- More than ~100 lines of prose outside code blocks and tables. Prefer tables and code. A draft like this is under-decomposed, not under-compressed.
 
 **Hard rule:** never create a task whose description approaches 10,000 characters. That is a decomposition failure, not a compression exercise. Split the work into a parent task plus subtasks, and give each subtask its own complete spec. Never trim a bloated spec to squeeze it in.
 
