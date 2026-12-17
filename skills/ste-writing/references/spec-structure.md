@@ -121,3 +121,63 @@ Paragraphs, bullet lists, and headings follow these or the spec clumps into a wa
 10. **List what is out of scope.** Scope creep is the top cause of unintended changes. State what the agent must not touch.
 11. **If the spec does not fit, the task is too big.** Break it into subtasks (see [invest.md](invest.md)). Each subtask gets its own complete spec in its own `description` field.
 12. **Prefer tables, code, and lists over prose.** A spec of more than ~100 lines of prose is unreadable. Move content into tables, fenced blocks, and tight lists. "Too long" means under-decomposed: split the task (see invest.md) before trimming wording.
+
+## Worked Example — Code-Change Spec (abridged)
+
+Real spec of the kanban duplicate-row fix, commit 977f610, abbreviated to the essential sections.
+
+````markdown
+## TL;DR
+kanban_rows gave an inline subtask a second top-level card; the fix gives it no row.
+
+## OBJECTIVE
+Make kanban_rows render a subtask whose parent the column holds once, inside the parent's card.
+
+## CONTEXT
+The board shows a subtask inside its parent's card. The bug rendered it again as a standalone card, one extra card per inline subtask. The column badge and the stats did not change, which is how the duplicate went unnoticed.
+
+kanban_rows (crates/context-frontend/src/components/task_components/kanban.rs, c. 448) filtered before it matched, so a task with no parent and a task with a held parent both took the `None` branch:
+
+```rust
+for task in tasks {
+    let orphaned_parent = task
+        .parent_id
+        .clone()
+        .filter(|parent_id| !parent_ids.contains(parent_id));
+    let Some(parent_id) = orphaned_parent else {
+        rows.push(KanbanRow::Parent(Box::new(task)));
+        continue;
+    };
+```
+
+The after code splits the two cases: no parent is a parent row, a held parent adds no row, anything else joins an orphan group:
+
+```rust
+for task in tasks {
+    let Some(parent_id) = task.parent_id.clone() else {
+        rows.push(KanbanRow::Parent(Box::new(task)));
+        continue;
+    };
+    if parent_ids.contains(&parent_id) {
+        continue;
+    }
+```
+
+## FILES
+
+| File | Symbol/region | What changes |
+|------|---------------|--------------|
+| crates/context-frontend/src/components/task_components/kanban.rs | kanban_rows (c. 448) | Split the parent-row branch from the skip branch |
+| crates/context-frontend/tests/e2e/scenario_kanban.rs | kanban_inline_subtasks | Add the no-duplicate scenario |
+
+## CRITERIA
+
+| WHEN | THE KanbanColumn SHALL |
+|------|------------------------|
+| the column holds a parent and one of its subtasks | render the subtask once, inside the parent's card |
+| the column holds a subtask whose parent is absent | collapse it into that parent's orphan group, one row per parent |
+
+## VERIFICATION
+- Pin the column to one parent with two subtasks: one top-level card, each subtask once below it (e2e scenario kanban_inline_subtasks).
+- Run the existing kanban scenarios: all pass.
+````

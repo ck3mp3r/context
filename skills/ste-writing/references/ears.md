@@ -25,3 +25,16 @@ THE TaskRepository::create function SHALL persist the task with the exact field 
 ```
 
 Each criterion maps to one verification: the trigger/state/condition is how you set up the test, the SHALL clause is what you assert.
+
+## Compact Forms
+
+Render criteria as a table or one line each; both stay testable. Keep the keyword on the condition column and the system name in the response column's header. One table per system.
+
+| WHEN | THE API SHALL |
+|------|---------------|
+| a POST /api/v1/tasks request has an empty title | return HTTP 422 with a DbError::Validation message containing "title" |
+| a POST /api/v1/tasks request has a valid body | return HTTP 201 with the created task in the response body |
+
+One-line form: one full clause per line, `WHEN <trigger>, THE <system> SHALL <response>`.
+
+Use the full clause form when the condition or response does not fit one table cell, for example a combined state and event: `WHILE the database is unreachable, WHEN a task endpoint is called, THE API SHALL return HTTP 503`.
