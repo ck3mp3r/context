@@ -1,4 +1,6 @@
 // Helper functions for badge colors and labels (DRY)
+use crate::models::TaskStats;
+
 pub(super) fn priority_border_color(priority: Option<i32>) -> &'static str {
     match priority {
         Some(1) => "border-ctp-red",
@@ -70,6 +72,26 @@ pub(super) const KANBAN_STATUSES: [(&str, &str); 6] = [
 
 /// The rows one page of a kanban column's list request carries, and the step its load-more takes.
 pub(super) const KANBAN_PAGE_SIZE: usize = 25;
+
+/// The page reads one column may have in flight at once.
+///
+/// A second load-more starts beside a pending one, so a response a later read overtakes stays
+/// reachable: the overtaken read is the one that asks for the range read which re-serves its page.
+/// With two in flight the scroll gate blocks a third, so a column never stacks reads without bound.
+pub(super) const MAX_COLUMN_FETCHES: usize = 2;
+
+/// The count one status carries in a task list's stats record.
+pub(super) fn stats_total_for(stats: &TaskStats, status: &str) -> usize {
+    match status {
+        "backlog" => stats.backlog,
+        "todo" => stats.todo,
+        "in_progress" => stats.in_progress,
+        "review" => stats.review,
+        "done" => stats.done,
+        "cancelled" => stats.cancelled,
+        _ => 0,
+    }
+}
 
 /// Build the `grid-template-columns` value for one expanded column.
 pub(super) fn kanban_grid_template(expanded: &str) -> String {

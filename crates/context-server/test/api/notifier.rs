@@ -2,6 +2,55 @@
 
 use super::notifier::{ChangeNotifier, UpdateMessage};
 use context_core::update::UpdateStatus;
+use context_core::{Task, TaskStatus};
+
+fn sample_task() -> Task {
+    Task {
+        id: "task123".to_string(),
+        list_id: "list123".to_string(),
+        parent_id: None,
+        title: "Sample task".to_string(),
+        description: Some("Sample description".to_string()),
+        status: TaskStatus::InProgress,
+        priority: Some(1),
+        tags: vec!["kanban".to_string()],
+        external_refs: Vec::new(),
+        created_at: Some("2026-01-01 00:00:00".to_string()),
+        updated_at: Some("2026-01-01 00:00:00".to_string()),
+        deleted_at: None,
+    }
+}
+
+fn task_created_message() -> UpdateMessage {
+    let task = sample_task();
+    UpdateMessage::TaskCreated {
+        task_id: task.id.clone(),
+        list_id: task.list_id.clone(),
+        status: task.status.clone(),
+        parent_id: task.parent_id.clone(),
+        task,
+    }
+}
+
+fn task_updated_message() -> UpdateMessage {
+    let task = sample_task();
+    UpdateMessage::TaskUpdated {
+        task_id: task.id.clone(),
+        list_id: task.list_id.clone(),
+        status: task.status.clone(),
+        parent_id: task.parent_id.clone(),
+        task,
+    }
+}
+
+fn task_deleted_message() -> UpdateMessage {
+    UpdateMessage::TaskDeleted {
+        task_id: "task123".to_string(),
+        list_id: "list123".to_string(),
+        status: TaskStatus::InProgress,
+        parent_id: Some("parent1".to_string()),
+    }
+}
 
 #[tokio::test]
 async fn test_multiple_subscribers_receive_same_message() {
@@ -71,15 +120,9 @@ async fn test_all_message_types_are_cloneable() {
         UpdateMessage::TaskListDeleted {
             task_list_id: "tl3".to_string(),
         },
-        UpdateMessage::TaskCreated {
-            task_id: "t1".to_string(),
-        },
-        UpdateMessage::TaskUpdated {
-            task_id: "t2".to_string(),
-        },
-        UpdateMessage::TaskDeleted {
-            task_id: "t3".to_string(),
-        },
+        task_created_message(),
+        task_updated_message(),
+        task_deleted_message(),
     ];
 
     // All should clone without error
@@ -90,9 +133,7 @@ async fn test_all_message_types_are_cloneable() {
 
 #[tokio::test]
 async fn test_messages_are_serializable() {
-    let msg = UpdateMessage::TaskCreated {
-        task_id: "task123".to_string(),
-    };
+    let msg = task_created_message();
 
     // Should serialize to JSON
     let json = serde_json::to_string(&msg).unwrap();
@@ -102,6 +143,79 @@ async fn test_messages_are_serializable() {
     // Should deserialize back
     let deserialized: UpdateMessage = serde_json::from_str(&json).unwrap();
     assert_eq!(deserialized, msg);
+}
+
+#[test]
+fn test_task_created_carries_targeting_fields() {
+    let msg = task_created_message();
+
+    let json = serde_json::to_value(&msg).unwrap();
+    let data = &json["data"];
+
+    assert_eq!(data["task_id"], "task123", "got: {json}");
+    assert_eq!(data["list_id"], "list123", "got: {json}");
+    assert_eq!(data["status"], "in_progress", "got: {json}");
+    assert!(data["parent_id"].is_null(), "got: {json}");
+    assert_eq!(data["task"]["id"], "task123", "got: {json}");
+    assert_eq!(data["task"]["title"], "Sample task", "got: {json}");
+
+    let deserialized: UpdateMessage = serde_json::from_value(json).unwrap();
+    assert_eq!(deserialized, msg);
+}
+
+#[test]
+fn test_task_updated_carries_targeting_fields() {
+    let msg = task_updated_message();
+
+    let json = serde_json::to_value(&msg).unwrap();
+    let data = &json["data"];
+
+    assert_eq!(data["task_id"], "task123", "got: {json}");
+    assert_eq!(data["list_id"], "list123", "got: {json}");
+    assert_eq!(data["status"], "in_progress", "got: {json}");
+    assert!(data["parent_id"].is_null(), "got: {json}");
+    assert_eq!(data["task"]["id"], "task123", "got: {json}");
+
+    let deserialized: UpdateMessage = serde_json::from_value(json).unwrap();
+    assert_eq!(deserialized, msg);
+}
+
+#[test]
+fn test_task_deleted_carries_targeting_fields_without_task() {
+    let msg = task_deleted_message();
+
+    let json = serde_json::to_value(&msg).unwrap();
+    let data = &json["data"];
+
+    assert_eq!(data["task_id"], "task123", "got: {json}");
+    assert_eq!(data["list_id"], "list123", "got: {json}");
+    assert_eq!(data["status"], "in_progress", "got: {json}");
+    assert_eq!(data["parent_id"], "parent1", "got: {json}");
+    assert!(data.get("task").is_none(), "got: {json}");
+
+    let deserialized: UpdateMessage = serde_json::from_value(json).unwrap();
+    assert_eq!(deserialized, msg);
+}
+
+/// The frontend mirror declares the task variants with `task_id` only.
+/// Serde must ignore the new fields so an old mirror keeps parsing new messages.
+#[test]
+fn test_task_id_only_mirror_ignores_extra_fields() {
+    #[derive(serde::Deserialize)]
+    struct TaskIdOnlyMirror {
+        task_id: String,
+    }
+
+    let json = serde_json::json!({
+        "task_id": "task123",
+        "list_id": "list123",
+        "status": "in_progress",
+        "parent_id": "parent1",
+        "task": { "id": "task123", "title": "Sample task" }
+    });
+
+    let mirror: TaskIdOnlyMirror = serde_json::from_value(json).unwrap();
+    assert_eq!(mirror.task_id, "task123");
 }
 
 #[test]

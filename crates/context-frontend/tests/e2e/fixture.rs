@@ -56,6 +56,14 @@ pub(crate) const WS_PATH: &str = "/dev/ws";
 /// task detail surface.
 pub(crate) const TASK_ID: &str = "e2e00006";
 
+/// The one external reference the fixture task's detail record carries, so the metadata band has a
+/// reference link to show.
+pub(crate) const DETAIL_REF: &str = "ck3mp3r/context#42";
+
+/// How many paragraphs the fixture task's detail description carries, so it overflows the pane's
+/// scroll area and a scroll pin has somewhere to scroll to.
+pub(crate) const DETAIL_PARAGRAPHS: usize = 40;
+
 /// The skill the stubbed API serves, so a skill card exists to open the skill detail surface.
 pub(crate) const SKILL_ID: &str = "e2e00005";
 
@@ -94,6 +102,10 @@ pub(crate) const INLINE_SECOND_ID: &str = "e2e00203";
 /// its card. Its stats record counts the same rows.
 pub(crate) const INLINE_COLUMN_ROWS: usize = 3;
 
+/// The cards the inline column paints while its parent card is collapsed: the parent alone. The two
+/// subtasks wait behind the card's count badge.
+pub(crate) const INLINE_COLLAPSED_ROWS: usize = 1;
+
 /// The label of the kanban column whose list endpoint answers two pages.
 pub(crate) const PAGED_COLUMN_LABEL: &str = "Backlog";
 
@@ -107,27 +119,24 @@ pub(crate) const PAGED_COLUMN_ROWS: usize = COLUMN_PAGE_SIZE + 1;
 /// parent card. The two totals differ, so a guard that reads the stats count never reaches one.
 pub(crate) const PAGED_COLUMN_STATS: usize = PAGED_COLUMN_ROWS + 2;
 
-/// The rows that leave the paged column when the drift switch is on: a task event that moves two
-/// rows out of the column, so every row below them moves up by two.
-pub(crate) const PAGED_COLUMN_DRIFT_ROWS: usize = 2;
+/// The columns a kanban board renders: one per task status.
+pub(crate) const KANBAN_COLUMN_COUNT: usize = 6;
+
+/// The label of the kanban column that holds the one fixture task, so a status move has a source.
+pub(crate) const TODO_COLUMN_LABEL: &str = "Todo";
+
+/// The label of the kanban column the fixture serves no row of its own status to.
+pub(crate) const DONE_COLUMN_LABEL: &str = "Done";
+
+/// The row of the paged column a task event promotes to the top priority, so the column's own order
+/// puts it first and a pin reads the move without a fetch.
+pub(crate) const PROMOTED_ROW: usize = 10;
 
 /// The label of the kanban column whose list endpoint answers a long run of rows.
 pub(crate) const WINDOW_COLUMN_LABEL: &str = "Cancelled";
 
 /// The rows the window column's list query reports, and the count its stats record carries.
 pub(crate) const WINDOW_COLUMN_ROWS: usize = 72;
-
-/// The rows the window column holds once the user loads its second page.
-pub(crate) const WINDOW_COLUMN_LOADED_ROWS: usize = 2 * COLUMN_PAGE_SIZE;
-
-/// The bumped rows the window column's drift switch puts ahead of its own rows, so every row below
-/// them moves down by two.
-pub(crate) const WINDOW_COLUMN_BUMPED_ROWS: usize = 2;
-
-/// The flood rows the window column's flood switch puts ahead of its own rows: more than the window
-/// a refetch reads when it counts rows from the top, so such a read cannot reach a row a reader
-/// loaded.
-pub(crate) const WINDOW_COLUMN_FLOODED_ROWS: usize = 80;
 
 /// The priority every row of the paged column carries, so its `priority asc` order falls to the id
 /// tiebreaker.

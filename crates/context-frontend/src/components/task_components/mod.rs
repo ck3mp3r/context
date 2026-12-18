@@ -1,7 +1,9 @@
 mod card;
+mod column_order;
 mod detail;
 mod helpers;
 mod kanban;
+mod kanban_rows;
 mod list;
 mod ref_link;
 

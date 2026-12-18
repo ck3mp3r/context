@@ -10,12 +10,18 @@ use super::helpers::{priority_badge_color, status_badge_color, status_badge_labe
 use super::ref_link::ExternalRefLink;
 
 /// TaskDetailContent component - renders one task's detail pane; it does not own subtask navigation
+///
+/// The pane owns the layout: a pinned banner, a pinned metadata band, and a description that
+/// scrolls in the area the two leave over.
 #[component]
 pub fn TaskDetailContent(task: Task) -> impl IntoView {
     view! {
-        <div class="flex flex-col">
-            // Sticky header - pinned while the body scrolls
-            <div class="sticky top-0 z-10 border-b border-ctp-surface1 bg-ctp-surface1/80 px-4 py-3">
+        <div class="flex flex-col flex-1 min-h-0" data-task-detail-pane="">
+            // Banner - pinned above the metadata band, which never scrolls
+            <div
+                class="flex-shrink-0 border-b border-ctp-surface1 bg-ctp-surface1/80 px-4 py-3"
+                data-task-detail-section="banner"
+            >
                 <div class="flex items-center gap-3">
                     <div class="flex-shrink-0">
                         <CopyableId id=task.id.clone()/>
@@ -24,78 +30,121 @@ pub fn TaskDetailContent(task: Task) -> impl IntoView {
                         {task.title.clone()}
                     </h2>
                     <div class="flex items-center gap-2 flex-shrink-0">
-                        // Priority badge (if exists)
-                        {task.priority.map(|p| {
-                            view! {
-                                <span class=format!("text-xs px-1.5 py-0.5 rounded font-medium {}", priority_badge_color(p))>
-                                    "P"{p}
-                                </span>
-                            }
-                        })}
-
                         // Status badge
-                        <span class=format!("text-xs px-1.5 py-0.5 rounded font-medium {}", status_badge_color(&task.status))>
+                        <span
+                            class=format!("text-xs px-1.5 py-0.5 rounded font-medium {}", status_badge_color(&task.status))
+                            data-task-detail-status=""
+                        >
                             {status_badge_label(&task.status)}
                         </span>
                     </div>
                 </div>
             </div>
 
-            // Full-width body: description, tags, timestamps, refs
-            <div class="flex flex-col gap-6 px-4 py-3">
-                // Markdown description
-                    {task.description.as_ref().map(|desc| {
-                        view! {
-                            <div class="mb-6 prose prose-invert prose-sm max-w-none">
-                                <crate::components::note_components::MarkdownContent content=desc.clone()/>
-                            </div>
-                        }
-                    })}
-
-                    {(!task.tags.is_empty()).then(|| {
-                        view! {
-                            <div class="flex flex-wrap gap-1">
-                                {task.tags.iter().map(|tag| {
-                                    view! {
-                                        <span class="text-xs bg-ctp-surface1 text-ctp-subtext1 px-2 py-0.5 rounded">
-                                            {tag.clone()}
-                                        </span>
-                                    }
-                                }).collect::<Vec<_>>()}
-                            </div>
-                        }
-                    })}
-
-                // Timestamps and external refs
-                    <div class="flex flex-col gap-1 text-xs text-ctp-overlay0 mb-4">
-                        {task.created_at.clone().map(|created| {
-                            view! {
-                                <div>
-                                    <span class="text-ctp-overlay1">"Created: "</span>
-                                    <span>{created}</span>
-                                </div>
-                            }
-                        })}
-
-                        {task.updated_at.clone().map(|updated| {
-                            view! {
-                                <div>
-                                    <span class="text-ctp-overlay1">"Updated: "</span>
-                                    <span>{updated}</span>
-                                </div>
-                            }
-                        })}
-                    </div>
-
+            // Metadata band - pinned under the banner, above the description's scroll area
+            <div
+                class="flex-shrink-0 flex justify-between items-start gap-3 border-b border-ctp-surface1 px-4 py-3"
+                data-task-detail-section="band"
+            >
+                <div class="flex flex-wrap items-center gap-2 min-w-0">
                     // External reference links (if present)
-                    {(!task.external_refs.is_empty()).then(|| {
+                    {(!task.external_refs.is_empty())
+                        .then(|| {
+                            view! {
+                                <div class="flex flex-wrap gap-1" data-task-detail-field="refs">
+                                    {task
+                                        .external_refs
+                                        .iter()
+                                        .map(|ext_ref| {
+                                            view! { <ExternalRefLink external_ref=ext_ref.clone()/> }
+                                        })
+                                        .collect::<Vec<_>>()}
+                                </div>
+                            }
+                        })}
+
+                    // Tags (if present)
+                    {(!task.tags.is_empty())
+                        .then(|| {
+                            view! {
+                                <div class="flex flex-wrap gap-1" data-task-detail-field="tags">
+                                    {task
+                                        .tags
+                                        .iter()
+                                        .map(|tag| {
+                                            view! {
+                                                <span class="text-xs bg-ctp-surface1 text-ctp-subtext1 px-2 py-0.5 rounded">
+                                                    {tag.clone()}
+                                                </span>
+                                            }
+                                        })
+                                        .collect::<Vec<_>>()}
+                                </div>
+                            }
+                        })}
+
+                    // Priority badge (if present)
+                    {task
+                        .priority
+                        .map(|p| {
+                            view! {
+                                <span
+                                    class=format!("text-xs px-1.5 py-0.5 rounded font-medium {}", priority_badge_color(p))
+                                    data-task-detail-field="priority"
+                                >
+                                    "P"{p}
+                                </span>
+                            }
+                        })}
+                </div>
+
+                // Timestamps (if present)
+                {(task.created_at.is_some() || task.updated_at.is_some())
+                    .then(|| {
+                        let created = task.created_at.clone();
+                        let updated = task.updated_at.clone();
                         view! {
-                            <div class="mb-4 flex flex-wrap gap-1">
-                                {task.external_refs.iter().map(|ext_ref| {
-                                    view! {
-                                        <ExternalRefLink external_ref=ext_ref.clone()/>
-                                    }
-                                }).collect::<Vec<_>>()}
+                            <div
+                                class="flex flex-col gap-1 text-xs text-ctp-overlay0 text-right flex-shrink-0"
+                                data-task-detail-field="timestamps"
+                            >
+                                {created
+                                    .map(|created| {
+                                        view! {
+                                            <div>
+                                                <span class="text-ctp-overlay1">"Created: "</span>
+                                                <span>{created}</span>
+                                            </div>
+                                        }
+                                    })}
+
+                                {updated
+                                    .map(|updated| {
+                                        view! {
+                                            <div>
+                                                <span class="text-ctp-overlay1">"Updated: "</span>
+                                                <span>{updated}</span>
+                                            </div>
+                                        }
+                                    })}
+                            </div>
+                        }
+                    })}
+            </div>
+
+            // Markdown description - the pane's only scrolling area
+            <div
+                class="flex-1 overflow-y-auto min-h-0 px-4 py-3"
+                data-task-detail-section="description"
+                data-task-detail-scroller=""
+            >
+                {task
+                    .description
+                    .as_ref()
+                    .map(|desc| {
+                        view! {
+                            <div class="prose prose-invert prose-sm max-w-none">
+                                <crate::components::note_components::MarkdownContent content=desc.clone()/>
                             </div>
                         }
                     })}
@@ -263,6 +312,7 @@ pub fn TaskDetailDialog(
                                 <TaskCard
                                     task=entry
                                     show_subtasks_inline=false
+                                    show_status_badge=true
                                     on_click=Callback::new(
                                         move |clicked: Task| selected_task_id.set(clicked.id),
                                     )
@@ -294,6 +344,7 @@ pub fn TaskDetailDialog(
                                                         <TaskCard
                                                             task=child
                                                             show_subtasks_inline=false
+                                                            show_status_badge=true
                                                             on_click=Callback::new(
                                                                 move |clicked: Task| {
                                                                     selected_task_id.set(clicked.id)

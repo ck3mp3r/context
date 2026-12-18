@@ -292,11 +292,15 @@ body {
   overflow-y: auto;
 }
 
+/* The pane's layout shell: the banner and the metadata band stay put, and the description gets
+   the height they leave over as the one scrolling area. */
 .task-detail-split-main {
   flex: 1;
   min-width: 0;
   min-height: 0;
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 @media (max-width: 1023px) {

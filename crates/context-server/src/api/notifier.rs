@@ -1,6 +1,7 @@
 //! Change notification system for broadcasting database updates to WebSocket clients.
 
 use context_core::update::UpdateStatus;
+use context_core::{Task, TaskStatus};
 use serde::{Deserialize, Serialize};
 use tokio::sync::broadcast;
 
@@ -55,12 +56,23 @@ pub enum UpdateMessage {
     // Tasks
     TaskCreated {
         task_id: String,
+        list_id: String,
+        status: TaskStatus,
+        parent_id: Option<String>,
+        task: Task,
     },
     TaskUpdated {
         task_id: String,
+        list_id: String,
+        status: TaskStatus,
+        parent_id: Option<String>,
+        task: Task,
     },
     TaskDeleted {
         task_id: String,
+        list_id: String,
+        status: TaskStatus,
+        parent_id: Option<String>,
     },
 
     // Skills

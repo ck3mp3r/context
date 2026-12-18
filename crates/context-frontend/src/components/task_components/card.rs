@@ -9,6 +9,48 @@ use super::helpers::{
     priority_border_color, status_badge_color, status_badge_label, status_bg_color,
 };
 
+/// Whether one card's inline subtasks are expanded, and the control that toggles them.
+///
+/// The state sits with the board and not inside the card, so a card built again for its own fields
+/// keeps the state the user set. A card that carries no control renders its subtasks inline, the
+/// way an orphan group's slivers do, which is what `Default` names.
+#[derive(Clone, Copy)]
+pub struct SubtaskExpand {
+    expanded: Signal<bool>,
+    control: Option<Callback<()>>,
+}
+
+impl SubtaskExpand {
+    /// A card whose subtasks render behind a control that opens and closes them.
+    pub fn toggled(expanded: Signal<bool>, control: Callback<()>) -> Self {
+        Self {
+            expanded,
+            control: Some(control),
+        }
+    }
+
+    /// Whether the card's subtasks render now.
+    fn is_expanded(&self) -> bool {
+        self.expanded.get()
+    }
+
+    /// The control that opens and closes the card, or `None` for a card that always renders its
+    /// subtasks inline.
+    fn control(&self) -> Option<Callback<()>> {
+        self.control
+    }
+}
+
+impl Default for SubtaskExpand {
+    /// A card with no control: it renders its subtasks inline, as it always did.
+    fn default() -> Self {
+        Self {
+            expanded: Signal::derive(|| true),
+            control: None,
+        }
+    }
+}
+
 #[component]
 pub fn TaskCard(
     task: Task,
@@ -16,6 +58,12 @@ pub fn TaskCard(
     #[prop(optional)] on_click: Option<Callback<Task>>,
     #[prop(optional)] on_subtask_click: Option<Callback<Task>>,
     #[prop(optional, default = false)] show_status_badge: bool,
+    /// Bumped when this card's subtasks changed, so its count and its list read them again.
+    #[prop(optional, default = Signal::derive(|| 0u32))]
+    subtask_refresh: Signal<u32>,
+    /// Whether this card's subtasks are expanded, and the control that toggles them.
+    #[prop(optional)]
+    expand: SubtaskExpand,
 ) -> impl IntoView {
     let priority_color = match task.priority {
         Some(1) => "border-l-ctp-red",
@@ -32,6 +80,8 @@ pub fn TaskCard(
     let list_id = task.list_id.clone();
 
     Effect::new(move || {
+        // A bump means the subtasks under this card changed, so the count reads them again.
+        let _ = subtask_refresh.get();
         let task_id = task_id.clone();
         let list_id = list_id.clone();
         spawn_local(async move {
@@ -62,6 +112,7 @@ pub fn TaskCard(
     });
 
     let task_id_for_list = task.id.clone();
+    let task_id_for_toggle = task.id.clone();
     let list_id_for_list = task.list_id.clone();
     let task_status_for_list = task.status.to_string();
 
@@ -156,10 +207,13 @@ pub fn TaskCard(
                                 }
                             })}
 
-                        // Show status badge for inline subtasks
+                        // Show the card's own status, for the callers that ask for it
                         {show_status_badge.then(|| {
                             view! {
-                                <span class=format!("text-xs px-1.5 py-0.5 rounded font-medium {}", status_badge_color(&task.status))>
+                                <span
+                                    class=format!("text-xs px-1.5 py-0.5 rounded font-medium {}", status_badge_color(&task.status))
+                                    data-status-badge=""
+                                >
                                     {status_badge_label(&task.status)}
                                 </span>
                             }
@@ -167,10 +221,34 @@ pub fn TaskCard(
 
                         {move || {
                             (subtask_count.get() > 0).then(|| {
-                                view! {
-                                    <span class="text-xs text-ctp-overlay1 bg-ctp-surface1 px-2 py-0.5 rounded">
-                                        "📁 " {move || subtask_count.get()} " subtask" {move || if subtask_count.get() > 1 { "s" } else { "" }}
-                                    </span>
+                                let count = subtask_count.get();
+                                match expand.control() {
+                                    Some(control) => view! {
+                                        <button
+                                            class="flex items-center gap-1 text-xs text-ctp-overlay1 bg-ctp-surface1 hover:bg-ctp-surface2 px-2 py-0.5 rounded transition-colors"
+                                            data-subtask-toggle=task_id_for_toggle.clone()
+                                            aria-expanded=move || if expand.is_expanded() { "true" } else { "false" }
+                                            title=move || {
+                                                if expand.is_expanded() { "Collapse subtasks" } else { "Expand subtasks" }
+                                            }
+                                            on:click=move |event| {
+                                                event.stop_propagation();
+                                                control.run(());
+                                            }
+                                        >
+                                            "📁 " {count} " subtask" {if count > 1 { "s" } else { "" }}
+                                            <span aria-hidden="true">
+                                                {move || if expand.is_expanded() { "▾" } else { "▸" }}
+                                            </span>
+                                        </button>
+                                    }
+                                        .into_any(),
+                                    None => view! {
+                                        <span class="text-xs text-ctp-overlay1 bg-ctp-surface1 px-2 py-0.5 rounded">
+                                            "📁 " {count} " subtask" {if count > 1 { "s" } else { "" }}
+                                        </span>
+                                    }
+                                        .into_any(),
                                 }
                             })
                         }}
@@ -179,13 +257,16 @@ pub fn TaskCard(
             </div>
 
             {move || {
-                (show_subtasks_inline && subtask_count.get() > 0).then(|| {
+                // A card that carries no control renders its subtasks inline, the way the dialog and
+                // the orphan slivers do; a card of the board starts collapsed.
+                (show_subtasks_inline && subtask_count.get() > 0 && expand.is_expanded()).then(|| {
                     match on_subtask_click {
                         Some(callback) => view! {
                             <SubtaskList
                                 task_id=task_id_for_list.clone()
                                 list_id=list_id_for_list.clone()
                                 parent_status=task_status_for_list.clone()
+                                refresh=subtask_refresh
                                 on_subtask_click=callback
                             />
                         }.into_any(),
@@ -194,6 +275,7 @@ pub fn TaskCard(
                                 task_id=task_id_for_list.clone()
                                 list_id=list_id_for_list.clone()
                                 parent_status=task_status_for_list.clone()
+                                refresh=subtask_refresh
                             />
                         }.into_any(),
                     }
@@ -211,6 +293,9 @@ pub fn SubtaskList(
     #[prop(into)] list_id: String,
     #[prop(into)] parent_status: String,
     #[prop(optional)] on_subtask_click: Option<Callback<Task>>,
+    /// Bumped when the subtasks under this parent changed, so the list reads them again.
+    #[prop(optional, default = Signal::derive(|| 0u32))]
+    refresh: Signal<u32>,
 ) -> impl IntoView {
     let (subtasks, set_subtasks) = signal(Vec::<Task>::new());
     let (loading, set_loading) = signal(true);
@@ -220,8 +305,9 @@ pub fn SubtaskList(
     let list_id_for_fetch = list_id.clone();
     let parent_status_for_fetch = parent_status.clone();
 
-    // Fetch subtasks on mount - only those matching parent's status
+    // Fetch subtasks on mount, and again on a bump - only those matching parent's status
     Effect::new(move || {
+        let _ = refresh.get();
         let task_id = task_id_for_fetch.clone();
         let list_id = list_id_for_fetch.clone();
         let parent_status = parent_status_for_fetch.clone();

@@ -8,7 +8,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -28,12 +28,10 @@ pub(crate) struct StaticServer {
     requests: Arc<Mutex<Vec<String>>>,
     /// The mutable update stub: the pill re-reads `/update/status` after every announcement.
     update: Arc<UpdateStub>,
-    /// The row order the paged kanban column serves.
-    drift: Arc<RowDrift>,
-    /// The responses the harness parks, while it holds them.
-    hold: Arc<HoldStub>,
     /// The page's websocket, answered from this server's own listener.
     socket: WebSocketSlot,
+    /// The one-shot parked response a scenario orders two in-flight reads with.
+    park: Park,
     shutdown: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
@@ -50,33 +48,27 @@ impl StaticServer {
             .expect("the bound listener should report its address");
 
         let shutdown = Arc::new(AtomicBool::new(false));
-        let stop = Arc::clone(&shutdown);
         let requests = Arc::new(Mutex::new(Vec::new()));
-        let log = Arc::clone(&requests);
         let update = Arc::new(UpdateStub::new());
-        let stub = Arc::clone(&update);
-        let drift = Arc::new(RowDrift::default());
-        let rows = Arc::clone(&drift);
-        let hold = Arc::new(HoldStub::new());
-        let parked = Arc::clone(&hold);
         let socket = WebSocketSlot::new();
-        let slot = socket.clone();
-        let thread = thread::spawn(move || {
-            let stubs = Stubs {
-                update: &stub,
-                drift: &rows,
-                hold: &parked,
-            };
-            accept_loop(listener, &dist, &log, stubs, &stop, &slot)
-        });
+        let park = Park::new();
+
+        let shared = Shared {
+            dist,
+            requests: Arc::clone(&requests),
+            update: Arc::clone(&update),
+            socket: socket.clone(),
+            stop: Arc::clone(&shutdown),
+            park: park.clone(),
+        };
+        let thread = thread::spawn(move || accept_loop(listener, shared));
 
         Self {
             addr,
             requests,
             update,
-            drift,
-            hold,
             socket,
+            park,
             shutdown,
             thread: Some(thread),
         }
@@ -106,45 +98,6 @@ impl StaticServer {
     /// Re-stub the answer `POST /update/restart` gives.
     pub(crate) fn set_restart_status(&self, status: u16) {
         self.update.set_restart_status(status);
-    }
-
-    /// Moves the row order the paged column serves, or puts it back.
-    pub(crate) fn set_paged_row_drift(&self, moved: bool) {
-        self.drift.set(moved);
-    }
-
-    /// Puts the window column's bumped rows ahead of its own rows, or takes them away.
-    pub(crate) fn set_window_row_drift(&self, bumped: bool) {
-        self.drift.set_bumped(bumped);
-    }
-
-    /// Puts the window column's flood rows ahead of its own rows, or takes them away.
-    pub(crate) fn set_window_flood(&self, flooded: bool) {
-        self.drift.set_flooded(flooded);
-    }
-
-    /// Parks every response to a request whose target carries `needle`, until the harness releases
-    /// them.
-    pub(crate) fn hold_responses(&self, needle: &str) {
-        self.hold.arm(needle);
-    }
-
-    /// Waits until the stub parks one response that carries `needle`, so a scenario moves the row
-    /// order only once the body it needs is built.
-    pub(crate) fn wait_for_held_response(&self, needle: &str) {
-        let deadline = Instant::now() + UI_TIMEOUT;
-        while self.hold.parked(needle) == 0 {
-            assert!(
-                Instant::now() < deadline,
-                "the stub never parked a response carrying {needle}"
-            );
-            thread::sleep(Duration::from_millis(25));
-        }
-    }
-
-    /// Answers every response the stub parked for `needle`.
-    pub(crate) fn release_held_responses(&self, needle: &str) {
-        self.hold.release(needle);
     }
 
     pub(crate) fn origin(&self) -> String {
@@ -185,10 +138,33 @@ impl StaticServer {
             })
             .unwrap_or_default()
     }
+
+    /// Parks the first request whose target carries every needle, and holds its response until
+    /// [`Self::release_parked`].
+    ///
+    /// The park is one-shot: the request that takes it clears it, so a later request for the same
+    /// target is served at once and the release order stays the scenario's to choose.
+    pub(crate) fn park_next(&self, needles: &[&str]) {
+        self.park.arm(needles);
+    }
+
+    /// Waits until the armed park holds its request, so a scenario knows the parked read is in
+    /// flight before it triggers the read that overtakes it.
+    pub(crate) fn wait_for_parked(&self) {
+        self.park.wait_until_parked();
+    }
+
+    /// Releases the parked response, so the request it holds completes.
+    pub(crate) fn release_parked(&self) {
+        self.park.release();
+    }
 }
 
 impl Drop for StaticServer {
     fn drop(&mut self) {
+        // A parked response holds a connection thread: releasing it before the teardown keeps a
+        // scenario that failed mid-race from leaving that thread waiting.
+        self.park.release();
         self.shutdown.store(true, Ordering::Relaxed);
         if let Some(handle) = self.thread.take()
             && handle.join().is_err()
@@ -198,17 +174,32 @@ impl Drop for StaticServer {
     }
 }
 
-pub(crate) fn accept_loop(
-    listener: TcpListener,
-    dist: &Path,
-    requests: &Mutex<Vec<String>>,
-    stubs: Stubs<'_>,
-    stop: &AtomicBool,
-    socket: &WebSocketSlot,
-) {
-    while !stop.load(Ordering::Relaxed) {
+/// The state every served connection reads: the `dist` tree, the request log, the stubs, the socket
+/// slot, the shutdown flag, and the one-shot park.
+#[derive(Clone)]
+pub(crate) struct Shared {
+    dist: PathBuf,
+    requests: Arc<Mutex<Vec<String>>>,
+    update: Arc<UpdateStub>,
+    socket: WebSocketSlot,
+    stop: Arc<AtomicBool>,
+    park: Park,
+}
+
+pub(crate) fn accept_loop(listener: TcpListener, shared: Shared) {
+    while !shared.stop.load(Ordering::Relaxed) {
         match listener.accept() {
-            Ok((stream, _)) => serve_connection(stream, dist, requests, stubs, socket),
+            // One thread per connection: a response a scenario parks occupies its own connection,
+            // so the serial accept loop keeps serving every other request in the run.
+            Ok((stream, _)) => {
+                let connection = shared.clone();
+                if let Err(error) = thread::Builder::new()
+                    .name("e2e-connection".to_string())
+                    .spawn(move || serve_connection(stream, connection))
+                {
+                    eprintln!("e2e static server could not serve a connection: {error}");
+                }
+            }
             Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
                 thread::sleep(Duration::from_millis(2));
             }
@@ -220,13 +211,7 @@ pub(crate) fn accept_loop(
     }
 }
 
-pub(crate) fn serve_connection(
-    mut stream: TcpStream,
-    dist: &Path,
-    requests: &Mutex<Vec<String>>,
-    stubs: Stubs<'_>,
-    socket: &WebSocketSlot,
-) {
+pub(crate) fn serve_connection(mut stream: TcpStream, shared: Shared) {
     // A socket accepted from a non-blocking listener inherits the flag, and a
     // non-blocking `write_all` fails with EWOULDBLOCK once the send buffer is
     // full, which truncates every large asset.
@@ -242,19 +227,25 @@ pub(crate) fn serve_connection(
     // The page dials this path on the origin that served it, so the upgrade happens here, on the
     // one port the harness bound.
     if path == WS_PATH {
-        socket.accept(stream, head.websocket_key.as_deref());
+        shared.socket.accept(stream, head.websocket_key.as_deref());
         return;
     }
 
-    if let Ok(mut log) = requests.lock() {
+    if let Ok(mut log) = shared.requests.lock() {
         log.push(head.target.clone());
     }
 
-    let response = route(&head.target, dist, stubs);
-    if let Some(needle) = stubs.hold.needle_for(&head.target) {
-        stubs.hold.park(needle, stream, response);
-        return;
-    }
+    // A scenario that parks this response holds it here, after the request is logged, so the
+    // request log names it while the column still waits for its page.
+    shared.park.hold(&head.target);
+
+    let response = route(
+        &head.target,
+        &shared.dist,
+        Stubs {
+            update: &shared.update,
+        },
+    );
     write_response(&mut stream, response);
     close_gracefully(&mut stream);
 }
@@ -420,152 +411,103 @@ pub(crate) fn static_response(dist: &Path, path: &str) -> Response {
     Response::file(&index)
 }
 
-/// The row orders the kanban stub serves over time, and the switches that move them.
-///
-/// A switch stands for a task event between two fetches of one column. The paged column's moves two
-/// rows out of the column, so every row below them moves up by two: a page whose body was built
-/// before the move then carries a row that a refetch reads after it. The window column's puts two
-/// bumped rows at the top instead, so every row below them moves down by two, and the last rows a
-/// reader loaded fall past the edge of a window as wide as the loaded rows. Its flood switch puts
-/// more rows at the top than such a window is wide, so no count of rows reaches the loaded ones.
-#[derive(Default)]
-pub(crate) struct RowDrift {
-    moved: AtomicBool,
-    bumped: AtomicBool,
-    flooded: AtomicBool,
-}
-
-impl RowDrift {
-    /// Moves the paged column's row order, or puts it back.
-    pub(crate) fn set(&self, moved: bool) {
-        self.moved.store(moved, Ordering::Relaxed);
-    }
-
-    /// Whether the paged column serves its moved row order.
-    pub(crate) fn moved(&self) -> bool {
-        self.moved.load(Ordering::Relaxed)
-    }
-
-    /// Puts the window column's bumped rows at the top of its order, or takes them away.
-    pub(crate) fn set_bumped(&self, bumped: bool) {
-        self.bumped.store(bumped, Ordering::Relaxed);
-    }
-
-    /// Whether the window column serves its bumped row order.
-    pub(crate) fn bumped(&self) -> bool {
-        self.bumped.load(Ordering::Relaxed)
-    }
-
-    /// Puts the window column's flood rows at the top of its order, or takes them away.
-    pub(crate) fn set_flooded(&self, flooded: bool) {
-        self.flooded.store(flooded, Ordering::Relaxed);
-    }
-
-    /// Whether the window column serves its flooded row order.
-    pub(crate) fn flooded(&self) -> bool {
-        self.flooded.load(Ordering::Relaxed)
-    }
-}
-
-/// The responses the harness parks, so a scenario can choose the order two answers arrive in.
-///
-/// A parked response keeps the body `route` built when its request arrived, which is what lets the
-/// two snapshots differ. The connection leaves the accept loop with it, so the rest of the page
-/// keeps loading while one response waits. A needle stays armed until the harness takes it back, so
-/// every request that carries it parks: a message the app handles twice parks twice.
-#[derive(Default)]
-pub(crate) struct HoldStub {
-    /// The request-target needles whose responses are parked.
-    armed: Mutex<Vec<String>>,
-    /// The parked connections and the responses they are still owed, by needle.
-    parked: Mutex<Vec<Parked>>,
-}
-
-/// One parked connection and the response it is waiting for.
-pub(crate) struct Parked {
-    needle: String,
-    stream: TcpStream,
-    response: Response,
-}
-
-impl HoldStub {
-    pub(crate) fn new() -> Self {
-        Self::default()
-    }
-
-    /// Parks every response to a request whose target carries `needle`.
-    pub(crate) fn arm(&self, needle: &str) {
-        self.armed
-            .lock()
-            .expect("the hold stub's needles should not be poisoned")
-            .push(needle.to_string());
-    }
-
-    /// The armed needle this request carries, when the harness holds its response.
-    pub(crate) fn needle_for(&self, target: &str) -> Option<String> {
-        self.armed
-            .lock()
-            .expect("the hold stub's needles should not be poisoned")
-            .iter()
-            .find(|needle| target.contains(needle.as_str()))
-            .cloned()
-    }
-
-    /// Parks one response the harness holds, with the connection it belongs to.
-    pub(crate) fn park(&self, needle: String, stream: TcpStream, response: Response) {
-        self.parked
-            .lock()
-            .expect("the hold stub's parked responses should not be poisoned")
-            .push(Parked {
-                needle,
-                stream,
-                response,
-            });
-    }
-
-    /// How many responses one needle holds, so a scenario waits for the body it needs.
-    pub(crate) fn parked(&self, needle: &str) -> usize {
-        self.parked
-            .lock()
-            .map(|parked| parked.iter().filter(|held| held.needle == needle).count())
-            .unwrap_or_default()
-    }
-
-    /// Answers every response one needle parked, and closes their connections.
-    pub(crate) fn release(&self, needle: &str) {
-        let released = {
-            let Ok(mut parked) = self.parked.lock() else {
-                return;
-            };
-            let mut released = Vec::new();
-            let mut kept = Vec::new();
-            for held in parked.drain(..) {
-                if held.needle == needle {
-                    released.push(held);
-                } else {
-                    kept.push(held);
-                }
-            }
-            *parked = kept;
-            released
-        };
-
-        for held in released {
-            let mut stream = held.stream;
-            write_response(&mut stream, held.response);
-            close_gracefully(&mut stream);
-        }
-    }
-}
-
-/// The stubs one served request reads: the answers the harness re-stubs while a scenario runs, and
-/// the responses it parks.
+/// The stubs one served request reads: the answers the harness re-stubs while a scenario runs.
 #[derive(Clone, Copy)]
 pub(crate) struct Stubs<'a> {
     /// The mutable update stub: the pill re-reads `/update/status` after every announcement.
     pub(crate) update: &'a UpdateStub,
-    /// The row order the paged kanban column serves.
-    pub(crate) drift: &'a RowDrift,
-    /// The responses the harness holds back.
-    pub(crate) hold: &'a HoldStub,
+}
+
+/// The one-shot parked response: the next request whose target carries every armed needle waits
+/// here until the scenario releases it.
+///
+/// A park is how a scenario orders two reads of one column. The harness arms it, triggers the first
+/// read, waits for that read to arrive, and only then starts the read that overtakes it: without a
+/// park the two responses race, and the order they land in decides what the pins read.
+#[derive(Clone)]
+pub(crate) struct Park {
+    /// The armed needles, whether the park took its request, and whether the scenario released it.
+    state: Arc<(Mutex<ParkState>, Condvar)>,
+}
+
+/// The park's state, guarded by one mutex so arming, taking, and releasing stay one decision each.
+#[derive(Default)]
+struct ParkState {
+    needles: Vec<String>,
+    parked: bool,
+    released: bool,
+}
+
+impl Park {
+    pub(crate) fn new() -> Self {
+        Self {
+            state: Arc::new((Mutex::new(ParkState::default()), Condvar::new())),
+        }
+    }
+
+    /// Arms the park for the next request that carries every needle, clearing any earlier one.
+    fn arm(&self, needles: &[&str]) {
+        let (lock, _) = &*self.state;
+        let mut state = lock
+            .lock()
+            .expect("the park's state should not be poisoned");
+        state.needles = needles.iter().map(|needle| needle.to_string()).collect();
+        state.parked = false;
+        state.released = false;
+    }
+
+    /// Holds this request's response while the park is armed for its target, and returns once the
+    /// scenario released it.
+    fn hold(&self, target: &str) {
+        let (lock, ready) = &*self.state;
+        let mut state = lock
+            .lock()
+            .expect("the park's state should not be poisoned");
+        let armed = !state.needles.is_empty()
+            && state
+                .needles
+                .iter()
+                .all(|needle| target.contains(needle.as_str()));
+        if !armed {
+            return;
+        }
+        state.needles.clear();
+        state.parked = true;
+        ready.notify_all();
+        while !state.released {
+            state = ready
+                .wait(state)
+                .expect("the park's state should not be poisoned");
+        }
+    }
+
+    /// Waits until the armed park holds its request, and fails the run when no request reaches it.
+    fn wait_until_parked(&self) {
+        let (lock, ready) = &*self.state;
+        let mut state = lock
+            .lock()
+            .expect("the park's state should not be poisoned");
+        let deadline = Instant::now() + UI_TIMEOUT;
+        while !state.parked {
+            assert!(
+                Instant::now() < deadline,
+                "no request reached the armed park within {UI_TIMEOUT:?}"
+            );
+            state = ready
+                .wait_timeout(state, Duration::from_millis(25))
+                .expect("the park's state should not be poisoned")
+                .0;
+        }
+    }
+
+    /// Releases the parked response, and keeps every later hold released, so no connection waits
+    /// on a run that has moved past the race.
+    fn release(&self) {
+        let (lock, ready) = &*self.state;
+        let mut state = lock
+            .lock()
+            .expect("the park's state should not be poisoned");
+        state.released = true;
+        ready.notify_all();
+    }
 }

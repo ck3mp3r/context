@@ -2,19 +2,18 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 
 use crate::api::tasks;
-use crate::models::Task;
-use crate::tabs::should_refetch;
+use crate::models::{Task, UpdateMessage};
 
-use super::card::{MiniParentCard, TaskCard};
-use super::detail::TaskDetailDialog;
-use super::helpers::KANBAN_PAGE_SIZE;
+use super::card::SubtaskExpand;
+use super::column_order::{ColumnOrder, upsert_sorted};
+use super::helpers::{KANBAN_PAGE_SIZE, MAX_COLUMN_FETCHES};
+use super::kanban_rows::{KanbanRow, KanbanTaskCard, OrphanSubtaskGroup, kanban_rows};
 
 /// The rows one kanban column has loaded, and the writer that records the next page.
 ///
-/// The board owns this value and not the column: a WebSocket task event refetches the board's
-/// stats, which rebuilds the board and with it every column. Keeping the loaded cursor above the
-/// rebuild lets a fresh column re-read the rows the user had loaded instead of collapsing back to
-/// its first page.
+/// The board owns this value and not the column: a column is built by the board, so keeping the
+/// loaded cursor above a column's own build lets a fresh column re-read the range the user had
+/// loaded instead of collapsing back to its first page.
 ///
 /// The cursor names the last row the column loaded. A read anchored at it covers every row above
 /// that one, whatever number of task events inserted rows there between two reads.
@@ -75,40 +74,45 @@ pub fn KanbanColumn(
     status: &'static str,
     label: &'static str,
     list_id: String,
-    total_count: usize,
+    total_count: Signal<usize>,
     expanded: Signal<bool>,
     on_toggle: Callback<()>,
     pages: KanbanLoadedRows,
+    on_open_task: Callback<Task>,
+    on_open_subtask: Callback<Task>,
 ) -> impl IntoView {
     let (tasks, set_tasks) = signal(Vec::<Task>::new());
-    let (loading, set_loading) = signal(false);
+    // How many of this column's page reads are in flight. The scroll gate lets one more read start
+    // beside a pending one and blocks a third, so a load-more never stacks without bound.
+    let (inflight, set_inflight) = signal(0usize);
     // The total the column's own list query reports: the count its loaded pages can reach. It is
     // narrower than the stats-derived `total_count`, which also counts rows no page of this
     // column can carry.
     let (list_total, set_list_total) = signal(0);
 
-    // Task detail dialog state - store task ID only, not the whole object
-    let (selected_task_id, set_selected_task_id) = signal(String::new());
-    let dialog_open = RwSignal::new(false);
-    let (initial_open_subtask, set_initial_open_subtask) = signal(None::<String>);
-
-    // Reset initial_open_subtask when dialog closes
-    Effect::new(move || {
-        if !dialog_open.get() {
-            set_initial_open_subtask.set(None);
-        }
-    });
-
     // Store list_id in a signal so it can be shared across closures
     let list_id_signal = StoredValue::new(list_id.clone());
 
-    // WebSocket updates - refetch trigger
+    // How many times a parent card's subtask list went stale: keyed by the parent the event named, so
+    // a subtask event refetches one card's list and no column's rows.
+    let (subtask_refresh, set_subtask_refresh) =
+        signal(std::collections::HashMap::<String, u32>::new());
+    // Which cards show their inline subtasks, keyed by the card's own task id. The map sits here and
+    // not inside a card: a card built again for its own fields, or for the row an event names, keeps
+    // the state the user set.
+    let (expanded_cards, set_expanded_cards) =
+        signal(std::collections::HashMap::<String, bool>::new());
+    // The refetch trigger: a load-more a later fetch overtook asks for the range read that carries
+    // the rows it could not append.
     let (refetch_trigger, set_refetch_trigger) = signal(0u32);
+    // How many more retried reads one overtaken load-more may ask for. A response that applies resets
+    // it, so a stale chain holds at most two retried reads and no fetch loops.
+    let (stale_budget, set_stale_budget) = signal(0u32);
     let (loaded, set_loaded) = signal(false);
     // The fetch epoch: every fetch of this column takes a new value, and a response applies only
-    // while its value is still current. A refetch and a load-more read two server snapshots, and a
-    // row order that moved between them makes the later response stale: appending it would render a
-    // row twice, or replace the list with a window it no longer covers.
+    // while its value is still current. Two reads take two server snapshots, and a row order that
+    // moved between them makes the later response stale: appending it would render a row twice, or
+    // replace the list with a window it no longer covers.
     let fetch_epoch = RwSignal::new(0u32);
     let ws_updates = crate::websocket::use_websocket_updates();
 
@@ -120,46 +124,77 @@ pub fn KanbanColumn(
         epoch
     };
 
-    // Watch for WebSocket task updates and trigger refetch. A task message names a task id, not its
-    // list, so the message matches this column by the kind of data it carries; the loaded flag is
-    // the other half of the gate (decision 15).
-    Effect::new(move || {
-        use crate::models::UpdateMessage;
+    // One event handler routes a task event into this column's rows. The message names the list the
+    // task sits in, so a row of another list is none of this column's business, and the loaded flag
+    // is the other half of the gate: a column that has not loaded yet holds no row to change
+    // (decision 15).
+    Effect::new(move |_| {
         let Some(update) = ws_updates.get() else {
             return;
         };
-        let matches = matches!(
-            update,
-            UpdateMessage::TaskCreated { .. }
-                | UpdateMessage::TaskUpdated { .. }
-                | UpdateMessage::TaskDeleted { .. }
-        );
-        if should_refetch(loaded.get_untracked(), false, matches) {
-            web_sys::console::log_1(
-                &format!(
-                    "Task updated via WebSocket for status {}, refetching...",
-                    status
-                )
-                .into(),
-            );
-            set_refetch_trigger.update(|n| *n = n.wrapping_add(1));
+        if !loaded.get_untracked() {
+            return;
+        }
+        let order = ColumnOrder::of(status);
+        match update {
+            UpdateMessage::TaskCreated {
+                list_id: event_list,
+                status: event_status,
+                task,
+                ..
+            }
+            | UpdateMessage::TaskUpdated {
+                list_id: event_list,
+                status: event_status,
+                task,
+                ..
+            } => {
+                if event_list != list_id_signal.get_value() {
+                    return;
+                }
+                if event_status == status {
+                    set_tasks.update(move |rows| upsert_sorted(order, rows, task));
+                } else {
+                    set_tasks.update(|rows| rows.retain(|row| row.id != task.id));
+                }
+            }
+            UpdateMessage::TaskDeleted {
+                task_id,
+                list_id: event_list,
+                parent_id,
+                ..
+            } => {
+                if event_list != list_id_signal.get_value() {
+                    return;
+                }
+                set_tasks.update(|rows| rows.retain(|row| row.id != task_id));
+                if let Some(parent_id) = parent_id
+                    && holds_parent(&tasks, &parent_id)
+                {
+                    set_subtask_refresh.update(|counters| {
+                        *counters.entry(parent_id).or_insert(0) += 1;
+                    });
+                }
+            }
+            _ => {}
         }
     });
 
     // Determine sort order based on status
     let (sort_field, sort_order) = match status {
-        "backlog" | "todo" => ("priority", "asc"), // Priority 1-5, nulls last
+        "backlog" | "todo" => ("priority", "asc"), // Priority 1-5, a row that carries none first
         "in_progress" | "review" => ("updated_at", "desc"), // Most recently updated first
         "done" => ("updated_at", "desc"),          // Most recently updated first
         "cancelled" => ("updated_at", "desc"),     // Most recently updated first
         _ => ("updated_at", "desc"),               // Fallback
     };
 
-    // Initial fetch + refetch on WebSocket updates. A refetch re-reads the range the user already
-    // loaded, so a task event anywhere in the database leaves the rows on screen where they are
-    // instead of collapsing the column back to its first page.
+    // The column's own fetch: its first page on mount, and the range read the load-more retry asks
+    // for. A range read re-reads the rows the user already loaded, so a response that had to be
+    // dropped leaves the rows on screen where they are instead of collapsing the column back to its
+    // first page.
     Effect::new(move |_| {
-        let _ = refetch_trigger.get(); // Track WebSocket refetch trigger
+        let _ = refetch_trigger.get(); // Track the load-more retry
         let epoch = next_fetch_epoch();
         let list_id = list_id_signal.get_value();
         // A column that holds a page beyond its first reads the range its cursor ends at: every row
@@ -210,11 +245,18 @@ pub fn KanbanColumn(
                 // A load-more that started after this fetch carries a later snapshot of the same
                 // column, and its page is the one the list should hold.
                 if fetch_epoch.get_untracked() == epoch {
+                    set_stale_budget.set(0);
                     set_list_total.set(total);
                     set_tasks.set(items);
                     // The anchor the next page continues from: the last row this read served, which
                     // is the row the column loaded last unless that row receded below it.
                     pages.record(next_anchor);
+                } else if stale_budget.get_untracked() > 0 {
+                    // A range read is the last resort of an overtaken page: it re-reads what the
+                    // column holds, so asking again after a later read overtook it is the one way
+                    // the rows of that page come back. The budget holds that chain at two reads.
+                    set_stale_budget.set(stale_budget.get_untracked() - 1);
+                    set_refetch_trigger.update(|n| *n = n.wrapping_add(1));
                 }
             }
             set_loaded.set(true);
@@ -222,7 +264,7 @@ pub fn KanbanColumn(
     });
 
     let load_more = move |_| {
-        set_loading.set(true);
+        set_inflight.update(|count| *count += 1);
         let epoch = next_fetch_epoch();
         let list_id = list_id_signal.get_value();
         let cursor = pages.cursor();
@@ -262,10 +304,13 @@ pub fn KanbanColumn(
                 // it read is the one the next page continues from.
                 pages.record(cursor);
                 if !applied {
+                    // The rows this page carried are the ones the column could not append, so it
+                    // asks for the range read that serves them again.
+                    set_stale_budget.set(1);
                     set_refetch_trigger.update(|n| *n = n.wrapping_add(1));
                 }
             }
-            set_loading.set(false);
+            set_inflight.update(|count| *count = count.saturating_sub(1));
         });
     };
 
@@ -283,7 +328,7 @@ pub fn KanbanColumn(
 
     // Infinite scroll: load more when scrolling near bottom
     let on_scroll = move |_| {
-        if loading.get() {
+        if inflight.get() >= MAX_COLUMN_FETCHES {
             return;
         }
 
@@ -311,34 +356,13 @@ pub fn KanbanColumn(
         }
     };
 
-    // A card opens the task it names; an orphaned subtask opens its parent with the subtask
-    // expanded, because the parent is the task the surface can show in full.
-    let open_task = Callback::new(move |task: Task| {
-        set_selected_task_id.set(task.id.clone());
-        set_initial_open_subtask.set(None);
-        dialog_open.set(true);
-    });
-    let open_subtask = Callback::new(move |clicked: Task| {
-        match clicked.parent_id.clone() {
-            Some(parent_id) => {
-                set_selected_task_id.set(parent_id);
-                set_initial_open_subtask.set(Some(clicked.id.clone()));
-            }
-            None => {
-                set_selected_task_id.set(clicked.id.clone());
-                set_initial_open_subtask.set(None);
-            }
-        }
-        dialog_open.set(true);
-    });
-
     view! {
         <div class=column_class>
             <h3 class="font-semibold text-ctp-text mb-4 flex justify-between items-center gap-2 flex-shrink-0">
                 <span class="truncate min-w-0">{label}</span>
                 <span class="flex items-center gap-1 flex-shrink-0">
                     <span class="text-xs bg-ctp-surface1 px-2 py-1 rounded">
-                        {total_count}
+                        {move || total_count.get()}
                     </span>
                     <button
                         class="hidden xl:inline-flex items-center justify-center w-5 h-5 rounded text-ctp-subtext0 hover:bg-ctp-surface1 hover:text-ctp-text transition-colors"
@@ -363,14 +387,25 @@ pub fn KanbanColumn(
                             each=move || rows.clone()
                             key=|row| row.key()
                             children=move |row| match row {
-                                KanbanRow::Parent(task) => view! {
-                                    <KanbanTaskCard
-                                        task=*task
-                                        on_click=open_task
-                                        on_subtask_click=open_subtask
-                                    />
+                                KanbanRow::Parent(task) => {
+                                    let parent_id = task.id.clone();
+                                    let refresh = Signal::derive(move || {
+                                        subtask_refresh
+                                            .with(|counters| counters.get(&parent_id).copied().unwrap_or(0))
+                                    });
+                                    let expand =
+                                        card_expand(task.id.clone(), expanded_cards, set_expanded_cards);
+                                    view! {
+                                        <KanbanTaskCard
+                                            task=*task
+                                            subtask_refresh=refresh
+                                            expand=expand
+                                            on_click=on_open_task
+                                            on_subtask_click=on_open_subtask
+                                        />
+                                    }
+                                    .into_any()
                                 }
-                                    .into_any(),
                                 KanbanRow::OrphanGroup {
                                     parent_id,
                                     subtasks,
@@ -378,8 +413,8 @@ pub fn KanbanColumn(
                                     <OrphanSubtaskGroup
                                         parent_id=parent_id
                                         subtasks=subtasks
-                                        on_click=open_task
-                                        on_subtask_click=open_subtask
+                                        on_click=on_open_task
+                                        on_subtask_click=on_open_subtask
                                     />
                                 }
                                     .into_any(),
@@ -389,7 +424,7 @@ pub fn KanbanColumn(
                 }}
 
                 {move || {
-                    loading.get().then(|| {
+                    (inflight.get() > 0).then(|| {
                         view! {
                             <div class="py-4 text-center">
                                 <span class="text-ctp-subtext0 text-sm">"Loading more..."</span>
@@ -398,163 +433,37 @@ pub fn KanbanColumn(
                     })
                 }}
             </div>
-
-            // Task detail dialog
-            <TaskDetailDialog
-                task_id=selected_task_id
-                open=dialog_open
-                initial_open_subtask_id=initial_open_subtask.into()
-            />
         </div>
     }
 }
 
-/// One row of a kanban column's display list: a parent the column holds, or the subtasks of one
-/// parent it does not.
+/// Whether this column holds `parent_id` as a card of its own, which is the card whose subtask list
+/// a subtask event refreshes.
+fn holds_parent(tasks: &ReadSignal<Vec<Task>>, parent_id: &str) -> bool {
+    tasks.with_untracked(|rows| {
+        rows.iter()
+            .any(|row| row.parent_id.is_none() && row.id == parent_id)
+    })
+}
+
+/// One card's expand state: whether the column's map holds the card open, and the control that
+/// flips it.
 ///
-/// A subtask whose parent the column holds is neither: it renders inside that parent's card.
-#[derive(Clone)]
-enum KanbanRow {
-    Parent(Box<Task>),
-    OrphanGroup {
-        parent_id: String,
-        subtasks: Vec<Task>,
-    },
-}
-
-impl KanbanRow {
-    /// The `For` key: a group keeps one view only while its parent and its subtasks stay the same.
-    fn key(&self) -> String {
-        match self {
-            Self::Parent(task) => format!("task:{}", task.id),
-            Self::OrphanGroup {
-                parent_id,
-                subtasks,
-            } => {
-                let ids: Vec<&str> = subtasks.iter().map(|task| task.id.as_str()).collect();
-                format!("group:{parent_id}:{}", ids.join(","))
-            }
-        }
-    }
-}
-
-/// Groups a column's fetched tasks into display rows.
-///
-/// A task that names no parent is a parent row of its own, and keeps its place in the page. A task
-/// that names a parent renders inside that parent's card whenever the page holds the parent, so it
-/// adds no row of its own. Every other task is orphaned: the orphaned tasks of one parent collapse
-/// into one row per parent, placed where the parent's first subtask sits. The grouping is derived
-/// from the page alone, so a reordered page derives new groups.
-fn kanban_rows(tasks: Vec<Task>) -> Vec<KanbanRow> {
-    let parent_ids: std::collections::HashSet<String> = tasks
-        .iter()
-        .filter(|task| task.parent_id.is_none())
-        .map(|task| task.id.clone())
-        .collect();
-
-    let mut rows: Vec<KanbanRow> = Vec::new();
-    let mut group_rows: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
-    for task in tasks {
-        let Some(parent_id) = task.parent_id.clone() else {
-            rows.push(KanbanRow::Parent(Box::new(task)));
-            continue;
-        };
-        if parent_ids.contains(&parent_id) {
-            continue;
-        }
-
-        match group_rows.entry(parent_id.clone()) {
-            std::collections::hash_map::Entry::Occupied(entry) => {
-                if let Some(KanbanRow::OrphanGroup { subtasks, .. }) = rows.get_mut(*entry.get()) {
-                    subtasks.push(task);
-                }
-            }
-            std::collections::hash_map::Entry::Vacant(entry) => {
-                entry.insert(rows.len());
-                rows.push(KanbanRow::OrphanGroup {
-                    parent_id,
-                    subtasks: vec![task],
-                });
-            }
-        }
-    }
-    rows
-}
-
-/// One card of a kanban column, inset when the card is an orphaned subtask.
-#[component]
-fn KanbanTaskCard(
-    task: Task,
-    #[prop(optional, default = false)] orphaned: bool,
-    on_click: Callback<Task>,
-    on_subtask_click: Callback<Task>,
-) -> impl IntoView {
-    let class = if orphaned {
-        "ml-3 border-l-2 border-ctp-surface1 pl-2"
-    } else {
-        ""
-    };
-
-    view! {
-        <div class=class>
-            <TaskCard
-                task=task
-                show_subtasks_inline=true
-                on_click=on_click
-                on_subtask_click=on_subtask_click
-            />
-        </div>
-    }
-}
-
-/// One orphaned subtask group: the parent's mini card above every subtask that names it.
-///
-/// The group reads its parent from its own request, so a failed request leaves the subtasks
-/// rendered and shows no mini card rather than an error.
-#[component]
-fn OrphanSubtaskGroup(
-    parent_id: String,
-    subtasks: Vec<Task>,
-    on_click: Callback<Task>,
-    on_subtask_click: Callback<Task>,
-) -> impl IntoView {
-    let (parent_task, set_parent_task) = signal(None::<Task>);
-
-    let fetch_id = parent_id.clone();
-    Effect::new(move |_| {
-        let fetch_id = fetch_id.clone();
-        spawn_local(async move {
-            if let Ok(parent) = tasks::get(&fetch_id).await {
-                set_parent_task.set(Some(parent));
-            }
+/// A card the map does not name is collapsed, so a board the column builds for the first time shows
+/// every parent with its subtasks behind the count.
+fn card_expand(
+    task_id: String,
+    cards: ReadSignal<std::collections::HashMap<String, bool>>,
+    set_cards: WriteSignal<std::collections::HashMap<String, bool>>,
+) -> SubtaskExpand {
+    let key = task_id.clone();
+    let expanded =
+        Signal::derive(move || cards.with(|cards| cards.get(&key).copied().unwrap_or(false)));
+    let toggle = Callback::new(move |_: ()| {
+        set_cards.update(|cards| {
+            let open = cards.entry(task_id.clone()).or_insert(false);
+            *open = !*open;
         });
     });
-
-    view! {
-        <div data-orphan-group=parent_id>
-            {move || {
-                parent_task.get().map(|parent| {
-                    let mini_parent_id = parent.id.clone();
-                    view! {
-                        <div data-mini-parent=mini_parent_id>
-                            <MiniParentCard parent_task=parent on_click=on_click />
-                        </div>
-                    }
-                })
-            }}
-            {subtasks
-                .into_iter()
-                .map(|task| {
-                    view! {
-                        <KanbanTaskCard
-                            task=task
-                            orphaned=true
-                            on_click=on_click
-                            on_subtask_click=on_subtask_click
-                        />
-                    }
-                })
-                .collect::<Vec<_>>()}
-        </div>
-    }
+    SubtaskExpand::toggled(expanded, toggle)
 }

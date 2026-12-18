@@ -437,6 +437,10 @@ pub async fn create_task<D: Database, G: GitOps + Send + Sync, U: UpdateFlow>(
     // Broadcast TaskCreated notification
     state.notifier().notify(UpdateMessage::TaskCreated {
         task_id: created_task.id.clone(),
+        list_id: created_task.list_id.clone(),
+        status: created_task.status.clone(),
+        parent_id: created_task.parent_id.clone(),
+        task: created_task.clone(),
     });
 
     Ok((StatusCode::CREATED, Json(TaskResponse::from(created_task))))
@@ -497,7 +501,11 @@ pub async fn update_task<D: Database, G: GitOps + Send + Sync, U: UpdateFlow>(
 
     // Broadcast TaskUpdated notification
     state.notifier().notify(UpdateMessage::TaskUpdated {
-        task_id: id.clone(),
+        task_id: task.id.clone(),
+        list_id: task.list_id.clone(),
+        status: task.status.clone(),
+        parent_id: task.parent_id.clone(),
+        task: task.clone(),
     });
 
     Ok(Json(TaskResponse::from(task)))
@@ -569,7 +577,11 @@ pub async fn patch_task<D: Database, G: GitOps + Send + Sync, U: UpdateFlow>(
 
     // Broadcast TaskUpdated notification
     state.notifier().notify(UpdateMessage::TaskUpdated {
-        task_id: id.clone(),
+        task_id: updated.id.clone(),
+        list_id: updated.list_id.clone(),
+        status: updated.status.clone(),
+        parent_id: updated.parent_id.clone(),
+        task: updated.clone(),
     });
 
     Ok(Json(TaskResponse::from(updated)))
@@ -591,6 +603,20 @@ pub async fn delete_task<D: Database, G: GitOps + Send + Sync, U: UpdateFlow>(
     State(state): State<AppState<D, G, U>>,
     Path(id): Path<String>,
 ) -> Result<StatusCode, (StatusCode, Json<ErrorResponse>)> {
+    // A repeat delete finds no live row, so only a loaded task can carry the broadcast payload.
+    let task = match state.db().tasks().get(&id).await {
+        Ok(task) => Some(task),
+        Err(DbError::NotFound { .. }) => None,
+        Err(e) => {
+            return Err((
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(ErrorResponse {
+                    error: e.to_string(),
+                }),
+            ));
+        }
+    };
+
     state.db().tasks().delete(&id).await.map_err(|e| match e {
         DbError::NotFound { .. } => (
             StatusCode::NOT_FOUND,
@@ -607,9 +633,14 @@ pub async fn delete_task<D: Database, G: GitOps + Send + Sync, U: UpdateFlow>(
     })?;
 
     // Broadcast TaskDeleted notification
-    state.notifier().notify(UpdateMessage::TaskDeleted {
-        task_id: id.clone(),
-    });
+    if let Some(task) = task {
+        state.notifier().notify(UpdateMessage::TaskDeleted {
+            task_id: task.id.clone(),
+            list_id: task.list_id.clone(),
+            status: task.status.clone(),
+            parent_id: task.parent_id.clone(),
+        });
+    }
 
     Ok(StatusCode::NO_CONTENT)
 }
@@ -654,11 +685,6 @@ pub async fn restore_task<D: Database, G: GitOps + Send + Sync, U: UpdateFlow>(
         ),
     })?;
 
-    // Broadcast TaskUpdated notification
-    state.notifier().notify(UpdateMessage::TaskUpdated {
-        task_id: id.clone(),
-    });
-
     let restored = state.db().tasks().get(&id).await.map_err(|e| {
         (
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -667,6 +693,15 @@ pub async fn restore_task<D: Database, G: GitOps + Send + Sync, U: UpdateFlow>(
             }),
         )
     })?;
+
+    // Broadcast TaskUpdated notification
+    state.notifier().notify(UpdateMessage::TaskUpdated {
+        task_id: restored.id.clone(),
+        list_id: restored.list_id.clone(),
+        status: restored.status.clone(),
+        parent_id: restored.parent_id.clone(),
+        task: restored.clone(),
+    });
 
     Ok(Json(TaskResponse::from(restored)))
 }
@@ -764,7 +799,7 @@ pub async fn transition_task<D: Database, G: GitOps + Send + Sync, U: UpdateFlow
         .parse::<TaskStatus>()
         .map_err(|e| (StatusCode::BAD_REQUEST, Json(ErrorResponse { error: e })))?;
 
-    state
+    let transitioned = state
         .db()
         .tasks()
         .transition_tasks(std::slice::from_ref(&id), target_status.clone())
@@ -789,9 +824,15 @@ pub async fn transition_task<D: Database, G: GitOps + Send + Sync, U: UpdateFlow
         })?;
 
     // Broadcast TaskUpdated notification
-    state.notifier().notify(UpdateMessage::TaskUpdated {
-        task_id: id.clone(),
-    });
+    for task in &transitioned {
+        state.notifier().notify(UpdateMessage::TaskUpdated {
+            task_id: task.id.clone(),
+            list_id: task.list_id.clone(),
+            status: task.status.clone(),
+            parent_id: task.parent_id.clone(),
+            task: task.clone(),
+        });
+    }
 
     // Return the most recent transition record for the target status.
     // Ordering by timestamp alone is ambiguous at second resolution, so
