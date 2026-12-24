@@ -81,10 +81,11 @@
     # release tarball stays context-cli.tgz
     workspaceMember = "context-cli";
     bundle = true;
-    extraArgs = {
+    finalArgs = {
       buildFeatures = ["context-server/embed-frontend"];
       dontCargoUseSystemLibs = true;
-      # the check hook runs workspace-wide cargo test, which compiles the macOS-only context app crate
+      # the check hook runs workspace-wide cargo test, which compiles the
+      # macOS-only context app crate
       doCheck = false;
     };
   };
