@@ -8,9 +8,6 @@ class Context < Formula
     if Hardware::CPU.arm?
       url "https://github.com/ck3mp3r/context/releases/download/v0.8.3/context-0.8.3-aarch64-darwin.tgz"
       sha256 "bf10c2a913cd2ebeb7c0e6e3f74eb77a68c5d95abaa281445ae507234ca5663b"
-    else
-      url "https://github.com/ck3mp3r/context/releases/download/v0.8.3/context-0.7.10-x86_64-darwin.tgz"
-      sha256 "91bf09cbcf4109ed632c5a70d26de63ad82903c45b582be39a43c2db5bcab399"
     end
   end
 
