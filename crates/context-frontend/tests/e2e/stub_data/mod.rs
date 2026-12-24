@@ -49,7 +49,7 @@ pub(crate) fn api_response(path: &str, query: &str, stubs: Stubs<'_>) -> Respons
     match path {
         "projects" => Response::json(200, &project_page()),
         "task-lists" => Response::json(200, &task_list_page(project_filter(query))),
-        "notes" => Response::json(200, &note_page()),
+        "notes" => Response::json(200, &note_page(query)),
         "repos" => Response::json(200, &repo_page()),
         "skills" => Response::json(200, &skill_page()),
         "update/status" => Response::json(200, &update.status_body()),

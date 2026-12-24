@@ -6,6 +6,9 @@ use super::build_url_with_params;
 /// Return type for use_pagination hook
 pub struct UsePaginationReturn {
     pub page: ReadSignal<usize>,
+    /// Sets the page signal directly. The URL variant syncs the signal back from the URL on the
+    /// next navigation; the in-memory variant is the only reader and writer.
+    pub set_page: WriteSignal<usize>,
     pub on_prev: Callback<()>,
     pub on_next: Callback<()>,
 }
@@ -89,6 +92,7 @@ pub fn use_pagination() -> UsePaginationReturn {
 
     UsePaginationReturn {
         page,
+        set_page,
         on_prev,
         on_next,
     }
@@ -111,6 +115,7 @@ pub fn use_pagination_in_memory() -> UsePaginationReturn {
 
     UsePaginationReturn {
         page,
+        set_page,
         on_prev,
         on_next,
     }

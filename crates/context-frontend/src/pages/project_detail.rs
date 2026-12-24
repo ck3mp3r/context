@@ -7,7 +7,7 @@ use crate::components::{
     EntityHeader, ExternalRefLink, NoteCard, Pagination, RepoCard, SearchInput, SkillCard,
     SkillDetailModal, SortControls, TaskListCard,
 };
-use crate::hooks::{use_pagination_in_memory, use_search_in_memory, use_sort_in_memory};
+use crate::hooks::{GridPageAnchor, use_grid_page_size, use_search_in_memory, use_sort_in_memory};
 use crate::models::{Note, Paginated, Project, Repo, Skill, TaskList, UpdateMessage};
 use crate::tabs::{TabScope, should_refetch};
 use crate::websocket::use_websocket_updates;
@@ -30,28 +30,23 @@ pub fn ProjectDetail(scope: TabScope) -> impl IntoView {
     let (repos_data, set_repos_data) = signal(None::<Result<Paginated<Repo>, ApiClientError>>);
     let (skills_data, set_skills_data) = signal(None::<Result<Paginated<Skill>, ApiClientError>>);
 
-    const TASK_LIST_PAGE_SIZE: usize = 12;
-    const NOTE_PAGE_SIZE: usize = 12;
-    const REPO_PAGE_SIZE: usize = 12;
-    const SKILL_PAGE_SIZE: usize = 12;
-
     // Hooks for task lists tab
-    let task_list_pagination = use_pagination_in_memory();
+    let task_list_pagination = use_grid_page_size(GridPageAnchor::Memory);
     let task_list_search = use_search_in_memory();
     let task_list_sort = use_sort_in_memory("updated_at", "desc");
 
     // Hooks for notes tab
-    let note_pagination = use_pagination_in_memory();
+    let note_pagination = use_grid_page_size(GridPageAnchor::Memory);
     let note_search = use_search_in_memory();
     let note_sort = use_sort_in_memory("last_activity_at", "desc");
 
     // Hooks for repos tab
-    let repo_pagination = use_pagination_in_memory();
+    let repo_pagination = use_grid_page_size(GridPageAnchor::Memory);
     let repo_search = use_search_in_memory();
     let repo_sort = use_sort_in_memory("created_at", "desc");
 
     // Hooks for skills tab
-    let skill_pagination = use_pagination_in_memory();
+    let skill_pagination = use_grid_page_size(GridPageAnchor::Memory);
     let skill_search = use_search_in_memory();
     let skill_sort = use_sort_in_memory("created_at", "desc");
 
@@ -190,6 +185,7 @@ pub fn ProjectDetail(scope: TabScope) -> impl IntoView {
         let show_archived = show_archived_task_lists.get();
         let search_query = task_list_search.search_query.get();
         let current_page = task_list_pagination.page.get();
+        let current_page_size = task_list_pagination.page_size.get();
         let current_sort = task_list_sort.sort_field.get();
         let current_order = task_list_sort.sort_order.get();
         let _ = task_list_refetch_trigger.get();
@@ -198,14 +194,14 @@ pub fn ProjectDetail(scope: TabScope) -> impl IntoView {
         }
         spawn_local(async move {
             let status = if show_archived { None } else { Some("active") };
-            let offset = current_page * TASK_LIST_PAGE_SIZE;
+            let offset = current_page * current_page_size;
             let search_opt = if search_query.trim().is_empty() {
                 None
             } else {
                 Some(search_query)
             };
             let mut builder = QueryBuilder::<TaskList>::new()
-                .limit(TASK_LIST_PAGE_SIZE)
+                .limit(current_page_size)
                 .offset(offset)
                 .sort(current_sort)
                 .order(current_order)
@@ -220,6 +216,9 @@ pub fn ProjectDetail(scope: TabScope) -> impl IntoView {
             }
 
             let result = builder.fetch().await;
+            if let Ok(paginated) = &result {
+                task_list_pagination.total.set(paginated.total);
+            }
             set_task_lists_data.set(Some(result));
         });
     });
@@ -230,6 +229,7 @@ pub fn ProjectDetail(scope: TabScope) -> impl IntoView {
         let search = note_search.search_query.get();
         let show_archived = show_archived_notes.get();
         let current_page = note_pagination.page.get();
+        let current_page_size = note_pagination.page_size.get();
         let current_sort = note_sort.sort_field.get();
         let current_order = note_sort.sort_order.get();
         let opened = notes_opened.get();
@@ -244,10 +244,10 @@ pub fn ProjectDetail(scope: TabScope) -> impl IntoView {
             } else {
                 Some(search)
             };
-            let offset = current_page * NOTE_PAGE_SIZE;
+            let offset = current_page * current_page_size;
 
             let mut builder = QueryBuilder::<Note>::new()
-                .limit(NOTE_PAGE_SIZE)
+                .limit(current_page_size)
                 .offset(offset)
                 .sort(current_sort)
                 .order(current_order)
@@ -264,6 +264,9 @@ pub fn ProjectDetail(scope: TabScope) -> impl IntoView {
             }
 
             let result = builder.fetch().await;
+            if let Ok(paginated) = &result {
+                note_pagination.total.set(paginated.total);
+            }
             set_notes_data.set(Some(result));
         });
     });
@@ -272,6 +275,7 @@ pub fn ProjectDetail(scope: TabScope) -> impl IntoView {
     Effect::new(move || {
         let id = project_id.get_value();
         let current_page = repo_pagination.page.get();
+        let current_page_size = repo_pagination.page_size.get();
         let current_sort = repo_sort.sort_field.get();
         let current_order = repo_sort.sort_order.get();
         let current_search = repo_search.search_query.get();
@@ -281,10 +285,10 @@ pub fn ProjectDetail(scope: TabScope) -> impl IntoView {
             return;
         }
         spawn_local(async move {
-            let offset = current_page * REPO_PAGE_SIZE;
+            let offset = current_page * current_page_size;
 
             let mut builder = QueryBuilder::<Repo>::new()
-                .limit(REPO_PAGE_SIZE)
+                .limit(current_page_size)
                 .offset(offset)
                 .sort(current_sort)
                 .order(current_order)
@@ -295,6 +299,9 @@ pub fn ProjectDetail(scope: TabScope) -> impl IntoView {
             }
 
             let result = builder.fetch().await;
+            if let Ok(paginated) = &result {
+                repo_pagination.total.set(paginated.total);
+            }
             set_repos_data.set(Some(result));
         });
     });
@@ -303,6 +310,7 @@ pub fn ProjectDetail(scope: TabScope) -> impl IntoView {
     Effect::new(move || {
         let id = project_id.get_value();
         let current_page = skill_pagination.page.get();
+        let current_page_size = skill_pagination.page_size.get();
         let current_sort = skill_sort.sort_field.get();
         let current_order = skill_sort.sort_order.get();
         let current_search = skill_search.search_query.get();
@@ -312,10 +320,10 @@ pub fn ProjectDetail(scope: TabScope) -> impl IntoView {
             return;
         }
         spawn_local(async move {
-            let offset = current_page * SKILL_PAGE_SIZE;
+            let offset = current_page * current_page_size;
 
             let mut builder = QueryBuilder::<Skill>::new()
-                .limit(SKILL_PAGE_SIZE)
+                .limit(current_page_size)
                 .offset(offset)
                 .sort(current_sort)
                 .order(current_order)
@@ -326,6 +334,9 @@ pub fn ProjectDetail(scope: TabScope) -> impl IntoView {
             }
 
             let result = builder.fetch().await;
+            if let Ok(paginated) = &result {
+                skill_pagination.total.set(paginated.total);
+            }
             set_skills_data.set(Some(result));
         });
     });
@@ -512,7 +523,8 @@ pub fn ProjectDetail(scope: TabScope) -> impl IntoView {
                                                                 .into_any()
                                                         }
                                                         Some(Ok(paginated)) => {
-                                                            let total_pages = paginated.total.div_ceil(TASK_LIST_PAGE_SIZE);
+                                                            let page_size = task_list_pagination.page_size.get();
+                                                            let total_pages = paginated.total.div_ceil(page_size);
 
                                                             if paginated.items.is_empty() {
                                                                 view! {
@@ -528,7 +540,7 @@ pub fn ProjectDetail(scope: TabScope) -> impl IntoView {
                                                             } else {
                                                                   view! {
                                                                     <div>
-                                                                         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-6 auto-rows-fr">
+                                                                         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-6 auto-rows-fr" node_ref=task_list_pagination.grid_ref>
                                                                               {paginated.items
                                                                                  .into_iter()
                                                                                  .map(|task_list| {
@@ -551,7 +563,7 @@ pub fn ProjectDetail(scope: TabScope) -> impl IntoView {
                                                                             on_next=task_list_pagination.on_next
                                                                             show_summary=true
                                                                             total_items=paginated.total
-                                                                            page_size=TASK_LIST_PAGE_SIZE
+                                                                            page_size=page_size
                                                                             item_name="task lists".to_string()
                                                                         />
                                                                     </div>
@@ -609,7 +621,8 @@ pub fn ProjectDetail(scope: TabScope) -> impl IntoView {
                                                             view! { <p class="text-ctp-subtext0">"Loading notes..."</p> }.into_any()
                                                         }
                                                         Some(Ok(paginated)) => {
-                                                            let total_pages = paginated.total.div_ceil(NOTE_PAGE_SIZE);
+                                                            let page_size = note_pagination.page_size.get();
+                                                            let total_pages = paginated.total.div_ceil(page_size);
 
                                                             // Backend already filtered with FTS5, just display results
                                                             if paginated.items.is_empty() {
@@ -618,7 +631,7 @@ pub fn ProjectDetail(scope: TabScope) -> impl IntoView {
                                                             } else {
                                                                 view! {
                                                                     <div>
-                                                                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4 mb-6 auto-rows-fr">
+                                                                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4 mb-6 auto-rows-fr" node_ref=note_pagination.grid_ref>
                                                                             {paginated
                                                                 .items
                                                                 .iter()
@@ -642,7 +655,7 @@ pub fn ProjectDetail(scope: TabScope) -> impl IntoView {
                                                                             on_next=note_pagination.on_next
                                                                             show_summary=true
                                                                             total_items=paginated.total
-                                                                            page_size=NOTE_PAGE_SIZE
+                                                                            page_size=page_size
                                                                             item_name="notes".to_string()
                                                                         />
                                                                     </div>
@@ -707,10 +720,11 @@ pub fn ProjectDetail(scope: TabScope) -> impl IntoView {
                                                                 }
                                                                     .into_any()
                                                             } else {
-                                                                let total_pages = paginated.total.div_ceil(REPO_PAGE_SIZE);
+                                                                let page_size = repo_pagination.page_size.get();
+                                                                let total_pages = paginated.total.div_ceil(page_size);
                                                                 view! {
                                                                     <div>
-                                                                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-6 auto-rows-fr">
+                                                                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-6 auto-rows-fr" node_ref=repo_pagination.grid_ref>
                                                                             {paginated
                                                                                 .items
                                                                                 .iter()
@@ -733,7 +747,7 @@ pub fn ProjectDetail(scope: TabScope) -> impl IntoView {
                                                                             on_next=repo_pagination.on_next
                                                                             show_summary=true
                                                                             total_items=paginated.total
-                                                                            page_size=REPO_PAGE_SIZE
+                                                                            page_size=page_size
                                                                             item_name="repositories".to_string()
                                                                         />
                                                                     </div>
@@ -797,10 +811,11 @@ pub fn ProjectDetail(scope: TabScope) -> impl IntoView {
                                                                 }
                                                                     .into_any()
                                                             } else {
-                                                                let total_pages = paginated.total.div_ceil(SKILL_PAGE_SIZE);
+                                                                let page_size = skill_pagination.page_size.get();
+                                                                let total_pages = paginated.total.div_ceil(page_size);
                                                                 view! {
                                                                     <div>
-                                                                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-6 auto-rows-fr">
+                                                                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-6 auto-rows-fr" node_ref=skill_pagination.grid_ref>
                                                                             {paginated
                                                                                 .items
                                                                                 .iter()
@@ -825,7 +840,7 @@ pub fn ProjectDetail(scope: TabScope) -> impl IntoView {
                                                                             on_next=skill_pagination.on_next
                                                                             show_summary=true
                                                                             total_items=paginated.total
-                                                                            page_size=SKILL_PAGE_SIZE
+                                                                            page_size=page_size
                                                                             item_name="skills".to_string()
                                                                         />
                                                                     </div>
