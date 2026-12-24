@@ -4,6 +4,11 @@ use crate::fixture::{
     NOTE_ID, NOTE_PARENT_PROJECT_ID, NOTE_TITLE, PARENTLESS_NOTE_ID, PARENTLESS_NOTE_TITLE,
     SUBNOTE_ID, SUBNOTE_TITLE,
 };
+use crate::stub_data::{limit_filter, offset_filter};
+
+/// How many notes the list endpoint holds in total: enough pages that a page size below the
+/// fallback still leaves a following page to reach.
+const NOTE_TOTAL: usize = 40;
 
 /// The fixture note names a project, so a row click outside a project panel must still open it into
 /// the notes bar.
@@ -13,11 +18,33 @@ pub(crate) fn note_record() -> String {
     )
 }
 
-pub(crate) fn note_page() -> String {
+/// The notes list page the query names: a `limit` and an `offset` cut the total the stub holds.
+///
+/// The two fixture notes come first, so the scenarios that click them find them on page 0.
+pub(crate) fn note_page(query: &str) -> String {
+    let offset = offset_filter(query);
+    let limit = limit_filter(query);
+    let end = offset.saturating_add(limit).min(NOTE_TOTAL);
+    let items: Vec<String> = (offset..end).map(note_at).collect();
     format!(
-        "{{\"items\":[{},{}],\"total\":2,\"limit\":12,\"offset\":0}}",
-        note_record(),
-        parentless_note_record()
+        "{{\"items\":[{}],\"total\":{NOTE_TOTAL},\"limit\":{limit},\"offset\":{offset}}}",
+        items.join(",")
+    )
+}
+
+/// The note at one index of the stub's total, or nothing when the index is past the last one.
+fn note_at(index: usize) -> String {
+    match index {
+        0 => note_record(),
+        1 => parentless_note_record(),
+        other => filler_note_record(other),
+    }
+}
+
+/// A note that fills the page behind the two fixture notes.
+fn filler_note_record(index: usize) -> String {
+    format!(
+        "{{\"id\":\"e2e1{index:04}\",\"title\":\"E2E Fill Note {index}\",\"content\":\"Filler note served by the e2e harness.\",\"tags\":[],\"project_ids\":[],\"repo_ids\":[],\"created_at\":\"2026-01-01 00:00:00\",\"updated_at\":\"2026-01-01 00:00:00\"}}"
     )
 }
 

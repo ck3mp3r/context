@@ -3,7 +3,7 @@ use leptos::task::spawn_local;
 
 use crate::api::{ApiClientError, QueryBuilder};
 use crate::components::{Pagination, RepoCard, SearchInput, SortControls};
-use crate::hooks::{use_pagination, use_search, use_sort};
+use crate::hooks::{GridPageAnchor, use_grid_page_size, use_search, use_sort};
 use crate::models::{Paginated, Repo, UpdateMessage};
 use crate::websocket::use_websocket_updates;
 
@@ -16,10 +16,8 @@ pub fn Repos() -> impl IntoView {
 
 #[component]
 fn ReposList() -> impl IntoView {
-    const PAGE_SIZE: usize = 12;
-
     // Hooks for search, sort, and pagination
-    let pagination = use_pagination();
+    let pagination = use_grid_page_size(GridPageAnchor::Url);
     let search = use_search();
     let sort = use_sort("created_at", "desc");
 
@@ -45,6 +43,7 @@ fn ReposList() -> impl IntoView {
     // Fetch when dependencies change
     Effect::new(move || {
         let current_page = pagination.page.get();
+        let current_page_size = pagination.page_size.get();
         let current_query = search.search_query.get();
         let current_sort = sort.sort_field.get();
         let current_order = sort.sort_order.get();
@@ -53,10 +52,10 @@ fn ReposList() -> impl IntoView {
         set_repos_data.set(None);
 
         spawn_local(async move {
-            let offset = current_page * PAGE_SIZE;
+            let offset = current_page * current_page_size;
 
             let mut builder = QueryBuilder::<Repo>::new()
-                .limit(PAGE_SIZE)
+                .limit(current_page_size)
                 .offset(offset)
                 .sort(current_sort)
                 .order(current_order);
@@ -66,6 +65,9 @@ fn ReposList() -> impl IntoView {
             }
 
             let result = builder.fetch().await;
+            if let Ok(paginated) = &result {
+                pagination.total.set(paginated.total);
+            }
             set_repos_data.set(Some(result));
         });
     });
@@ -104,7 +106,8 @@ fn ReposList() -> impl IntoView {
                         .get()
                         .map(|result| match result.as_ref() {
                             Ok(paginated) => {
-                                let total_pages = paginated.total.div_ceil(PAGE_SIZE);
+                                let page_size = pagination.page_size.get();
+                                let total_pages = paginated.total.div_ceil(page_size);
 
                                 if paginated.items.is_empty() {
                                     view! {
@@ -120,7 +123,7 @@ fn ReposList() -> impl IntoView {
                                 } else {
                                     view! {
                                         <div>
-                                            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-6 auto-rows-fr">
+                                            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-6 auto-rows-fr" node_ref=pagination.grid_ref>
                                                 {paginated
                                                     .items
                                                     .iter()
@@ -139,7 +142,7 @@ fn ReposList() -> impl IntoView {
                                                 on_next=pagination.on_next
                                                 show_summary=true
                                                 total_items=paginated.total
-                                                page_size=PAGE_SIZE
+                                                page_size=page_size
                                                 item_name="repositories".to_string()
                                             />
                                         </div>

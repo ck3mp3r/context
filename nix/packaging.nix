@@ -6,8 +6,6 @@
   cargoLock,
   overlays,
 }: let
-  supportedTargets = ["aarch64-darwin" "aarch64-linux" "x86_64-linux"];
-
   # Install data for pre-built releases (will be generated during release)
   installData = {
     aarch64-darwin =
@@ -68,48 +66,21 @@
     cp -r ${frontendAssets} $out/crates/context-server/dist
   '';
 
-  # Build regular packages (no archives)
-  regularPackages = inputs.rustnix.lib.rust.buildTargetOutputs {
+  # One call yields the binary, the release bundle, and the release installer.
+  buildResult = inputs.rustnix.lib.rust.buildTargetOutputs {
     inherit
       cargoToml
       cargoLock
       overlays
-      pkgs
       system
       installData
-      supportedTargets
       ;
     nixpkgs = inputs.nixpkgs;
     src = srcWithFrontend;
-    packageName = "context";
+    # the member name is the key of the outputs and the bundle name, so the
+    # release tarball stays context-cli.tgz
     workspaceMember = "context-cli";
-    archiveAndHash = false;
-    nativeBuildInputs = [];
-    extraArgs = {
-      buildFeatures = ["context-server/embed-frontend"];
-      dontCargoUseSystemLibs = true;
-      # the check hook runs workspace-wide cargo test, which compiles the macOS-only context app crate
-      doCheck = false;
-    };
-  };
-
-  # Build archive packages (creates archive with system name)
-  archivePackages = inputs.rustnix.lib.rust.buildTargetOutputs {
-    inherit
-      cargoToml
-      cargoLock
-      overlays
-      pkgs
-      system
-      installData
-      supportedTargets
-      ;
-    nixpkgs = inputs.nixpkgs;
-    src = srcWithFrontend;
-    packageName = "archive";
-    workspaceMember = "context-cli";
-    archiveAndHash = true;
-    nativeBuildInputs = [];
+    bundle = true;
     extraArgs = {
       buildFeatures = ["context-server/embed-frontend"];
       dontCargoUseSystemLibs = true;
@@ -124,7 +95,7 @@
   # Import container image build
   containerImage = import ./container.nix {
     inherit pkgs cargoToml;
-    defaultPackage = regularPackages.context;
+    defaultPackage = buildResult.packages."context-cli";
     git = gitCustom;
   };
   # Check if we're on Darwin (macOS)
@@ -132,8 +103,11 @@
 in {
   # Export all package outputs
   packages =
-    regularPackages
-    // archivePackages
+    buildResult.packages
+    // {
+      context = buildResult.packages."context-cli";
+      archive = buildResult.packages.bundle;
+    }
     // (
       # Only include container on non-Darwin systems (Linux)
       if isDarwin
@@ -145,7 +119,7 @@ in {
   apps = {
     default = {
       type = "app";
-      program = "${regularPackages.default}/bin/c5t";
+      program = "${buildResult.packages.default}/bin/c5t";
     };
   };
 }

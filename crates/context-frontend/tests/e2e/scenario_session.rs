@@ -14,6 +14,9 @@ use crate::interaction::{
 };
 use crate::probes::{strip_chips, strip_row};
 
+/// The page size a grid's first fetch carries, before the grid has measured its viewport.
+const FALLBACK_PAGE_SIZE: usize = 12;
+
 #[test]
 fn session_restore() {
     run_scenario("session restore", scenario_session_restore);
@@ -304,13 +307,31 @@ async fn scenario_scoped_liveness(harness: Harness) {
     )
     .await;
 
-    // The visible panel loads once; the three panels the user has not opened fetch nothing.
+    // The visible panel's mount is a sequence of at most two fetches: the fallback page size
+    // first, then one refetch with the count the grid measured, and none at all when the measured
+    // count equals the fallback. The pin holds that shape and not a fixed count, so a viewport
+    // that measures the fallback stays legal while a third fetch fails. The three panels the user
+    // has not opened fetch nothing.
+    let fallback_needle = format!("limit={FALLBACK_PAGE_SIZE}&offset=0&");
     wait_for_api_calls(&server, "task-lists", task_lists_before + 1);
-    settle_frame();
     assert_eq!(
-        server.api_calls("task-lists"),
-        task_lists_before + 1,
-        "the panel on screen fetches exactly once at mount"
+        server.api_calls_containing("task-lists", &fallback_needle),
+        1,
+        "the first fetch of the panel on screen asks for the fallback page size of \
+         {FALLBACK_PAGE_SIZE}"
+    );
+    settle_frame();
+    let mount_calls = server.api_calls("task-lists") - task_lists_before;
+    assert!(
+        mount_calls <= 2,
+        "the panel on screen fetches the fallback size and at most one measured refetch on \
+         mount, got {mount_calls} fetches"
+    );
+    assert_eq!(
+        server.api_calls_containing("task-lists", &fallback_needle),
+        1,
+        "the measured refetch replaces the fallback size, and a measurement that equals it \
+         refetches nothing: the fallback is never asked for twice"
     );
     assert_eq!(
         server.api_calls("notes"),
