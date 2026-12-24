@@ -22,7 +22,7 @@ class Context < Formula
   end
 
   def install
-    bin.install "c5t"
+    bin.install "bin/c5t"
   end
 
   test do
