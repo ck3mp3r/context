@@ -22,8 +22,8 @@ const DEFAULT_API_URL: &str = "http://localhost:3737";
 /// - Linux with system CAs: Uses system bundle (via rustls-native-certs)
 /// - Linux without system CAs (Nix sandbox): Falls back to Mozilla's CA bundle from webpki-root-certs
 fn build_http_client() -> Client {
-    // Get the ring crypto provider
-    let crypto_provider = Arc::new(rustls::crypto::ring::default_provider());
+    // Get the aws-lc-rs crypto provider
+    let crypto_provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
 
     // Create platform verifier with webpki-root-certs as fallback
     // This ensures we work in all environments while maintaining OS integration where available
@@ -34,7 +34,9 @@ fn build_http_client() -> Client {
     .expect("Failed to create TLS verifier with webpki-root-certs fallback");
 
     // Build rustls config with platform verifier
-    let tls_config = rustls::ClientConfig::builder()
+    let tls_config = rustls::ClientConfig::builder_with_provider(crypto_provider.clone())
+        .with_safe_default_protocol_versions()
+        .expect("safe protocol versions are supported by the provider")
         .dangerous()
         .with_custom_certificate_verifier(Arc::new(verifier))
         .with_no_client_auth();

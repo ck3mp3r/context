@@ -519,9 +519,9 @@ async fn check_candidate(channel: &str) -> Result<Option<Candidate>, String> {
 
 /// Client for the GitHub API.
 fn github_client() -> Result<reqwest::Client, String> {
-    // Install ring as the default crypto provider for rustls, as the health
+    // Install the default crypto provider for rustls, as the health
     // probe does: workspace builds enable rustls without a provider.
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 
     reqwest::Client::builder()
         .timeout(GITHUB_REQUEST_TIMEOUT)

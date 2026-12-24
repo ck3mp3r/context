@@ -217,9 +217,9 @@ async fn wait_until_healthy(
 
 /// Build the client used for health probes.
 pub(crate) fn health_client() -> Result<reqwest::Client, String> {
-    // Install ring as the default crypto provider for rustls. Workspace builds
+    // Install the default crypto provider for rustls. Workspace builds
     // enable rustls without a provider, and building a client then panics.
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 
     reqwest::Client::builder()
         .timeout(HEALTH_REQUEST_TIMEOUT)
