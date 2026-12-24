@@ -11,7 +11,7 @@ const PROFILE_PORT: u16 = 3737;
 
 // Initialize crypto provider once for all tests
 fn init_crypto() {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 }
 
 /// Base path this test alone owns, with the settings file written.

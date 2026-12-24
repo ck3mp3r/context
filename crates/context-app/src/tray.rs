@@ -219,8 +219,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<TrayState> {
         .build()?;
 
     TrayIconBuilder::with_id(TRAY_ID)
-        .icon(TRAY_ICON)
-        .icon_as_template(true)
+        .icon_templated(TRAY_ICON)
         .tooltip(tray_tooltip())
         .show_menu_on_left_click(true)
         .menu(&without_sync)
