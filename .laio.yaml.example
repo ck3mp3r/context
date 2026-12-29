@@ -13,12 +13,14 @@ windows:
         flex: 2
         commands:
           - command: ^$env.EDITOR
-      - name: Opencode
+      - name: nu-agent
         flex: 1
         commands:
-          - command: ^opencode
+          - command: ^agent
             args:
-              - --port
+              - a2a
+              - --agent
+              - orchestrator
   - name: misc
     flex_direction: row
     panes:
