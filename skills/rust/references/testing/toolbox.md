@@ -16,7 +16,7 @@ Rust testing tools beyond the standard harness. Each section: when to reach for 
 cargo nextest run                       # unit tests (default profile)
 cargo nextest run --features integration --profile integration
 cargo nextest run -E "test(auth)"       # filterset: tests whose name contains auth
-cargo nextest run -E "package:core"     # filter by package
+cargo nextest run -E "package(core)"     # filterset: filter by package
 cargo test --doc                        # doctests — nextest does NOT run them
 ```
 
@@ -25,10 +25,10 @@ cargo test --doc                        # doctests — nextest does NOT run them
 ```toml
 # .config/nextest.toml
 [profile.default]
-retries = { backoff = "exponential", count = 2 }
+retries = { backoff = "exponential", count = 2, delay = "5s" }
 
 [profile.ci]
-retries = { backoff = "linear", count = 5 }
+retries = { backoff = "fixed", count = 5 }
 failure-output = "final"
 
 [profile.ci.junit]
@@ -55,28 +55,77 @@ pub trait Client {
     async fn fetch(&self, id: u64) -> Result<Item, ClientError>;
 }
 
-#[test]
-fn test_service_uses_client() -> Result<(), Box<dyn std::error::Error>> {
+#[tokio::test(flavor = "multi_thread")]
+async fn test_service_uses_client() -> Result<(), ClientError> {
     let mut mock = MockClient::new();
     mock.expect_fetch()
         .withf(|id: &u64| *id == 42)
         .times(1)
-        .returning(|id: u64| Ok(Item { id: *id }));
-    let got = Service::new(mock).fetch(42)?;
+        .returning(|id: u64| Box::pin(std::future::ready(Ok(Item { id }))));
+    let got = Service::new(mock).fetch(42).await?;
     assert_eq!(got.id, 42);
     Ok(())
 }
 ```
 
-Async traits require `#[async_trait]` or the `trait-variant` crate (`#[trait_variant::make(Trait: Send)]`) — `#[automock]` alone does not handle `async fn` in traits.
+Mockall 0.15 mocks native `async fn` in traits with `#[automock]` alone. When the trait carries `#[async_trait]` or `#[trait_variant::make]`, place `#[automock]` before that attribute, and import those macros under their canonical names. The `#[async_trait]` form needs the `async-trait` dependency; the `#[trait_variant::make]` form needs the `trait-variant` dependency.
 
-**Ordering and verification:** `Sequence` enforces call order; `Checkpoint` waits until all expectations are met.
+**Ordering and verification:** `Sequence` enforces call order; `checkpoint()` validates all expectations immediately and then clears them.
 
 **Gotchas:**
 
 - Strict expectations panic on under-use inside the test — that is the point; but if only arg matching matters, prefer `withf` over full `with(eq(..))` chains.
 - `#[double]` (mockall_double) swaps real and mock types per-test without touching production code paths.
 - For tiny traits, a hand-rolled struct with recorded calls (see recipes) is lighter and more readable than generated mocks.
+
+### Same-crate mocks and cross-crate mocks
+
+Pick the wiring by where the trait lives.
+
+Same crate: the trait and the test share one crate, so the mock exists in the test build only.
+
+```rust
+#[cfg(test)]
+use mockall::automock;
+
+#[cfg_attr(test, automock)]
+pub trait Clock {
+    fn now(&self) -> Instant;
+}
+```
+
+Cross crate: the trait lives in one crate and the test lives in another. The providing crate exposes the mock behind a `testing` feature, and the consumer opts in through `[dev-dependencies]`.
+
+```toml
+# providing crate: Cargo.toml
+[features]
+testing = ["dep:mockall"]
+
+[dependencies]
+mockall = { version = "0.15", optional = true }
+```
+
+```toml
+# consumer crate: Cargo.toml
+[dev-dependencies]
+my-crate = { path = ".", features = ["testing"] }
+```
+
+The trait carries the feature gate:
+
+```rust
+#[cfg(feature = "testing")]
+use mockall::automock;
+
+#[cfg_attr(feature = "testing", automock)]
+pub trait Store {
+    fn get(&self, id: &str) -> Result<Option<Row>, StoreError>;
+}
+```
+
+- A same-crate mock needs no feature: `#[cfg_attr(test, automock)]` compiles the mock into the test build only.
+- A consumer enables `testing` in `[dev-dependencies]` only. The shipped dependency set never carries `mockall`.
+- A feature-gated mock needs the all-features battery; the command shape lives in `references/testing/gates.md`.
 
 ## insta
 

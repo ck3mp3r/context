@@ -18,7 +18,7 @@ From David Drysdale's *Effective Rust* (free at lurklurk.org/effective-rust, O'R
 
 - **Item 10 — Familiarize yourself with standard traits:** know `Clone` vs `Copy`, `PartialEq` vs `Eq`, `PartialOrd` vs `Ord`, `Hash`, `Debug`/`Display` semantics (float `NaN` breaks `Eq`) and derive them where meaningful.
 - **Item 11 — Implement the Drop trait for RAII patterns:** resources release at scope exit; guards beat explicit close calls callers can forget — locks, transactions, temp dirs.
-- **Item 12 — Understand the trade-offs between generics and trait objects:** generics monomorphize (zero-cost dispatch, larger compile/binary footprint); `dyn` erases types (one compiled copy, vtable overhead, object-safety limits). `dyn` at framework and crate boundaries, generics inside.
+- **Item 12 — Understand the trade-offs between generics and trait objects:** generics monomorphize (zero-cost dispatch, larger compile/binary footprint); `dyn` erases types (one compiled copy, vtable overhead, object-safety limits). `dyn` only where the boundary rule in `references/design/design-laws.md` permits it; generics inside.
 - **Item 13 — Use default implementations to minimize required trait methods:** defaults make extension methods free and shrink the required surface; a trait where nothing is required is usually wrongly designed.
 
 ## Concepts (Items 14–20)
@@ -45,7 +45,7 @@ From David Drysdale's *Effective Rust* (free at lurklurk.org/effective-rust, O'R
 - **Item 27 — Document public interfaces:** rustdoc every public item, with compiling examples and stated error, panic, and safety conditions.
 - **Item 28 — Use macros judiciously:** macros buy DRY for repeated code shapes; they cost compile time, error-message quality, and discoverability — functions and generics first.
 - **Item 29 — Listen to Clippy:** hundreds of lints above rustc; fix root causes, gate in CI — the enforcement workflow in this skill's SKILL.md is this item made operational.
-- **Item 30 — Write more than unit tests:** integration tests through the public API, doc tests, property tests, and fuzzing where warranted — the toolbox lives in the rust-testing skill.
+- **Item 30 — Write more than unit tests:** integration tests through the public API, doc tests, property tests, and fuzzing where warranted — the toolbox lives in `references/testing/toolbox.md`.
 - **Item 31 — Take advantage of the tooling ecosystem:** rustfmt for uniformity, clippy for correctness, `cargo audit` for CVEs, `cargo-semver-checks` for API stability, miri for undefined-behavior detection.
 - **Item 32 — Set up a continuous integration (CI) system:** builds, lints, and tests run on every change; the gate that runs constantly must stay fast.
 

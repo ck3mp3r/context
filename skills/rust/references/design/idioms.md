@@ -11,7 +11,7 @@ Distilled from the rust-unofficial *Rust Design Patterns* book (rust-unofficial.
 - **Collections are smart pointers** — don't force `Vec`/`String` copies; accept the borrowed or `AsRef` view (pairs with C-CALLER-CONTROL).
 - **Finalization in destructors** — cleanup belongs in `Drop` (RAII); callers can forget explicit close calls, never scope exit.
 - **mem::take / mem::replace** — take ownership out of `&mut self` while leaving a valid value behind; no clone, no `unsafe`.
-- **On-stack dynamic dispatch** — `&dyn Trait` or `impl Trait` when polymorphism is confined to one call site or stack frame.
+- **On-stack polymorphism** — use `impl Trait` or generics when polymorphism is confined to one call site or stack frame. A `&dyn` is a trait object and follows the boundary rule in `references/design/design-laws.md`.
 - **Iterate over an Option** — `Option` is iterable; `for x in option` runs zero-or-more times without unwrapping.
 - **Pass variables to closures** — captures borrow or move by choice; make the decision deliberate, not default.
 - **Privacy for extensibility** — private fields plus constructors keep invariants intact while the API grows (pairs with C-STRUCT-PRIVATE).
